@@ -1,0 +1,42 @@
+import type { RecommendationResponse, TripRequest, TripResult } from '../types';
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+const demoData: TripResult = {
+  지역: '서울',
+  요청_니즈: '휠체어',
+  안내: '연결 전 미리보기입니다. 실제 운영에서는 공공데이터와 현재 갱신 상태를 바탕으로 결과가 표시됩니다.',
+  여행일_날씨: { 하늘: '맑음', 최저기온: '18', 최고기온: '26', 강수확률: '10' },
+  교통거점: [{ 종류: '지하철', 이름: '서울역', 거리_m: 420 }],
+  추천_관광지: [
+    { 이름: '서울로7017', 주소: '서울특별시 중구 한강대로 405', 안심포인트: ['엘리베이터', '장애인 화장실', '대중교통 접근'], 검증항목수: 3, 검증: '공공데이터 예시', 허브_km: 0.6, 허브_분: 4 },
+    { 이름: '국립중앙박물관', 주소: '서울특별시 용산구 서빙고로 137', 안심포인트: ['휠체어 접근', '장애인 주차', '장애인 화장실'], 검증항목수: 3, 검증: '공공데이터 예시', 허브_km: 4.3, 허브_분: 15 },
+    { 이름: '용산가족공원', 주소: '서울특별시 용산구 서빙고로 185', 안심포인트: ['무장애 동선', '휴식 공간', '장애인 화장실'], 검증항목수: 3, 검증: '공공데이터 예시', 허브_km: 4.8, 허브_분: 18 },
+  ],
+  코스_동선: [
+    { from: '서울로7017', to: '국립중앙박물관', 거리_m: 4700, 소요_분: 18 },
+    { from: '국립중앙박물관', to: '용산가족공원', 거리_m: 1200, 소요_분: 5 },
+  ],
+  장애인콜택시: [{ 센터: '서울 장애인콜택시', 예약전화: '1588-4388', 휠체어차량: '운영 정보는 출발 전 확인' }],
+};
+
+function withDemoMeta(data: TripResult): RecommendationResponse {
+  return { data, meta: { mode: 'demo', updatedAt: new Date().toISOString(), source: '로컬 미리보기' } };
+}
+
+export async function recommendTrip(request: TripRequest): Promise<RecommendationResponse> {
+  if (!apiBaseUrl) {
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    return withDemoMeta({ ...demoData, 지역: request.region || demoData.지역, 요청_니즈: request.needs });
+  }
+
+  const params = new URLSearchParams({ region: request.region, needs: request.needs });
+  if (request.origin) params.set('origin', request.origin);
+  if (request.date) params.set('date', request.date.replaceAll('-', ''));
+
+  const response = await fetch(`${apiBaseUrl}/api/v1/trips/recommend?${params.toString()}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error('지금은 코스를 만들 수 없어요. 잠시 후 다시 시도해 주세요.');
+  return (await response.json()) as RecommendationResponse;
+}

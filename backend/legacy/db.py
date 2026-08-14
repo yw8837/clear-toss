@@ -1,0 +1,53 @@
+# -*- coding: utf-8 -*-
+"""Supabase(PostGIS) 조회 — 공중화장실 기저귀교환대 (영유아 타겟)"""
+import os, psycopg2
+
+CONN = dict(host="aws-1-ap-northeast-2.pooler.supabase.com", port=5432,
+            user="postgres.xeygfowktwmfnydghorl",
+            password=os.environ.get("SUPABASE_PW", "chldyddn77&").strip(), dbname="postgres")
+
+# 시도 표기 혼용(충북/충청북도 등) 대비 주소 접두어 쌍. 나머지는 앞 2글자로 유일.
+_SIDO_PREF = {"충청북도": ("충청북", "충북"), "충청남도": ("충청남", "충남"),
+              "전북특별자치도": ("전라북", "전북"), "전라남도": ("전라남", "전남"),
+              "경상북도": ("경상북", "경북"), "경상남도": ("경상남", "경남")}
+
+def diaper_stations(sigungu: str, limit: int = 5, sido: str = ""):
+    """해당 시군구의 기저귀교환대 보유 화장실 목록 (영유아 동반용).
+    ※ '중구' 등은 6개 도시에 존재 → sido의 주소 접두어로 도시를 고정(원본 sido 컬럼은 오염돼 addr 기준)."""
+    if not sigungu:
+        return []
+    try:
+        c = psycopg2.connect(**CONN, connect_timeout=10)
+        cur = c.cursor()
+        if sido:
+            p1, p2 = _SIDO_PREF.get(sido, (sido[:2], sido[:2]))
+            cur.execute(
+                "select name, addr, diaper_place from toilets "
+                "where sigungu=%s and (addr like %s or addr like %s) limit %s",
+                (sigungu, p1 + "%", p2 + "%", limit))
+        else:
+            cur.execute(
+                "select name, addr, diaper_place from toilets where sigungu=%s limit %s",
+                (sigungu, limit))
+        rows = cur.fetchall()
+        c.close()
+        return [{"이름": n, "주소": a, "기저귀대장소": d} for n, a, d in rows]
+    except Exception:
+        return []
+
+def transport_center(sigungu: str, sido: str = ""):
+    """코스 지역의 교통약자 이동지원센터(장애인콜택시). 시군구 우선, 없으면 시도 광역센터."""
+    try:
+        c = psycopg2.connect(**CONN, connect_timeout=10)
+        cur = c.cursor()
+        q = "select name, phone, wheelchair_cars, hours, area from transport_centers where %s order by wheelchair_cars desc nulls last"
+        cur.execute(q % "sigungu=%s", (sigungu,))
+        rows = cur.fetchall()
+        if not rows and sido:
+            cur.execute(q % "sido=%s", (sido,))
+            rows = cur.fetchall()[:3]
+        c.close()
+        return [{"센터": n, "예약전화": p, "휠체어차량": f"{w}대", "운영": h, "운행지역": a}
+                for n, p, w, h, a in rows]
+    except Exception:
+        return []

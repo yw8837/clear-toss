@@ -1,0 +1,229 @@
+# -*- coding: utf-8 -*-
+"""클리어루트 — 공공 API 래퍼 (무장애여행 / 카카오맵)
+※ 공모전 임시 키. 배포 시 환경변수로 분리할 것."""
+import os, requests
+
+# 배포 시 환경변수로 주입(코드 노출 방지). 미설정 시 로컬 기본값(공모전 임시키).
+DATA_KEY = os.environ.get("DATA_KEY", "26ee0712b6098d4e342e8145d551705711f67b70aa19cfb94b67862ff0f490cd").strip()
+KAKAO_KEY = os.environ.get("KAKAO_KEY", "b61c18b693156537c07b2050d3d5156c").strip()
+SOOYU_KEY = os.environ.get("SOOYU_KEY", "7893-00CD-6114-83EA-BBF0-976A-5E8F-994E").strip()  # 수유정보알리미
+
+BARRIER = "https://apis.data.go.kr/B551011/KorWithService2"   # 무장애 여행정보
+
+AREA = {"서울":1,"서울특별시":1, "인천":2,"인천광역시":2, "대전":3,"대전광역시":3,
+        "대구":4,"대구광역시":4, "광주":5,"광주광역시":5, "부산":6,"부산광역시":6,
+        "울산":7,"울산광역시":7, "세종":8,"세종특별자치시":8,
+        "경기":31,"경기도":31, "강원":32,"강원도":32,"강원특별자치도":32,
+        "충북":33,"충청북도":33, "충남":34,"충청남도":34,"충청도":34,
+        "경북":35,"경상북도":35, "경남":36,"경상남도":36,"경상도":36,
+        "전북":37,"전라북도":37,"전북특별자치도":37, "전남":38,"전라남도":38,"전라도":38,
+        "제주":39,"제주도":39,"제주특별자치도":39}
+CTYPE = {"관광지":12,"문화시설":14,"행사":15,"여행코스":25,"레포츠":28,"숙박":32,"쇼핑":38,"음식점":39}
+
+def _get(url, params):
+    p = {"serviceKey":DATA_KEY,"MobileOS":"ETC","MobileApp":"clearroute","_type":"json", **params}
+    for attempt in range(2):   # 일시 timeout/오류 시 1회 재시도 (data.go.kr 불안정 대비)
+        try:
+            r = requests.get(url, params=p, timeout=15)
+            body = r.json()["response"]["body"]
+            items = body.get("items")
+            rows = items.get("item", []) if items else []
+            if isinstance(rows, dict):  # 1건이면 dict로 옴 → list 통일
+                rows = [rows]
+            return rows, int(body.get("totalCount", 0) or 0)
+        except Exception:
+            continue
+    return [], 0   # 2회 다 실패 → 빈 결과 (호출 하나가 전체 추천을 죽이지 않도록)
+
+def search_places(area, content_type="관광지", rows=20, page=1):
+    """지역의 무장애 장소 목록 (관광지/음식점/숙박 등)"""
+    items, total = _get(f"{BARRIER}/areaBasedList2", {
+        "areaCode": AREA.get(area, area),
+        "contentTypeId": CTYPE.get(content_type, content_type),
+        "numOfRows": rows, "pageNo": page, "arrange":"A"})
+    return [{"id":i.get("contentid"), "type":i.get("contenttypeid"),
+             "title":i.get("title"), "addr":i.get("addr1"),
+             "mapx":i.get("mapx"), "mapy":i.get("mapy"),
+             "image":i.get("firstimage"), "tel":i.get("tel")} for i in items], total
+
+def geocode(region):
+    """지역명 → 좌표(경도x, 위도y). '강원'·'강릉'·'해운대' 등 시도/시군구/지명 모두 인식."""
+    centers = {
+        "서울":"서울특별시청", "서울특별시":"서울특별시청",
+        "부산":"부산광역시청", "부산광역시":"부산광역시청",
+        "대구":"대구광역시청", "대구광역시":"대구광역시청",
+        "인천":"인천광역시청", "인천광역시":"인천광역시청",
+        "광주":"광주광역시청", "광주광역시":"광주광역시청",
+        "대전":"대전광역시청", "대전광역시":"대전광역시청",
+        "울산":"울산광역시청", "울산광역시":"울산광역시청",
+        "세종":"세종특별자치시청", "세종특별자치시":"세종특별자치시청",
+        "경기":"경기도청", "경기도":"경기도청",
+        "강원":"강원특별자치도청", "강원도":"강원특별자치도청", "강원특별자치도":"강원특별자치도청",
+        "충북":"충청북도청", "충청북도":"충청북도청", "충남":"충청남도청", "충청남도":"충청남도청",
+        "전북":"전북특별자치도청", "전라북도":"전북특별자치도청", "전북특별자치도":"전북특별자치도청",
+        "전남":"전라남도청", "전라남도":"전라남도청", "경북":"경상북도청", "경상북도":"경상북도청",
+        "경남":"경상남도청", "경상남도":"경상남도청",
+        "제주":"제주특별자치도청", "제주도":"제주특별자치도청", "제주특별자치도":"제주특별자치도청",
+    }
+    r = kakao_search(centers.get((region or "").strip(), region), 1)
+    return (r[0]["x"], r[0]["y"]) if r else (None, None)
+
+def search_by_location(mapx, mapy, content_type="관광지", radius=10000, rows=20):
+    """좌표 반경 내 무장애 장소(거리순). 근접 필터 — 흩어짐·택시비 해결 핵심."""
+    items, total = _get(f"{BARRIER}/locationBasedList2", {
+        "mapX": mapx, "mapY": mapy, "radius": radius,
+        "contentTypeId": CTYPE.get(content_type, content_type),
+        "numOfRows": rows, "arrange": "E"})   # E = 거리순
+    out = []
+    for i in items:
+        try: dist = int(float(i.get("dist") or 0))
+        except (TypeError, ValueError): dist = 0
+        out.append({"id":i.get("contentid"), "title":i.get("title"), "addr":i.get("addr1"),
+                    "mapx":i.get("mapx"), "mapy":i.get("mapy"), "image":i.get("firstimage"),
+                    "tel":i.get("tel"), "dist":dist})
+    return out, total
+
+def accessibility_detail(content_id):
+    """장소의 무장애 접근성 상세 (휠체어·장애인화장실·주차·시각장애견 등)"""
+    items, _ = _get(f"{BARRIER}/detailWithTour2", {"contentId": content_id})
+    it = items[0] if items else {}
+    skip = {"contentid","serviceid","cpyrhtDivCd"}
+    return {k:v for k,v in it.items() if v and str(v).strip() and k not in skip}
+
+def kakao_search(query, size=5):
+    """카카오맵 키워드 장소검색 (좌표·주소)"""
+    r = requests.get("https://dapi.kakao.com/v2/local/search/keyword.json",
+        headers={"Authorization": f"KakaoAK {KAKAO_KEY}"},
+        params={"query": query, "size": size}, timeout=10)
+    return [{"name":d["place_name"], "addr":d.get("road_address_name") or d.get("address_name"),
+             "x":d["x"], "y":d["y"]} for d in r.json().get("documents", [])]
+
+def kakao_nearby(x, y, query=None, code=None, radius=5000, size=3):
+    """좌표 주변 검색 (교통허브 등). code=SW8(지하철역) 또는 query=키워드('기차역','터미널')."""
+    base = "https://dapi.kakao.com/v2/local/search/"
+    if code:
+        url = base + "category.json"; params = {"category_group_code": code}
+    else:
+        url = base + "keyword.json"; params = {"query": query}
+    params.update({"x": x, "y": y, "radius": radius, "size": size, "sort": "distance"})
+    try:
+        r = requests.get(url, headers={"Authorization": f"KakaoAK {KAKAO_KEY}"}, params=params, timeout=10)
+        docs = r.json().get("documents", [])
+    except Exception:
+        return []
+    return [{"name": d["place_name"], "dist_m": int(d.get("distance") or 0),
+             "phone": d.get("phone"), "addr": d.get("road_address_name") or d.get("address_name"),
+             "x": d.get("x"), "y": d.get("y")} for d in docs]
+
+def get_directions(origin, dest):
+    """카카오 자동차 길찾기. origin/dest = {x, y} (경도, 위도). 거리·시간·택시요금."""
+    try:
+        r = requests.get("https://apis-navi.kakaomobility.com/v1/directions",
+            headers={"Authorization": f"KakaoAK {KAKAO_KEY}"},
+            params={"origin": f"{origin['x']},{origin['y']}",
+                    "destination": f"{dest['x']},{dest['y']}"}, timeout=10)
+        s = r.json()["routes"][0]["summary"]
+        return {"거리_m": s["distance"], "소요_분": round(s["duration"]/60),
+                "택시요금_원": s.get("fare", {}).get("taxi")}
+    except Exception:
+        return {"안내": "경로를 계산하지 못했습니다."}
+
+
+# ── 수유실 (수유정보알리미) ──
+# 수유실 API는 시도 약칭(경남/서울 등)을 기대 — 풀네임('경상남도')은 매칭 안 됨
+SIDO_SHORT = {"서울특별시":"서울","부산광역시":"부산","대구광역시":"대구","인천광역시":"인천",
+              "광주광역시":"광주","대전광역시":"대전","울산광역시":"울산","세종특별자치시":"세종",
+              "경기도":"경기","강원특별자치도":"강원","강원도":"강원","충청북도":"충북","충청남도":"충남",
+              "전라북도":"전북","전북특별자치도":"전북","전라남도":"전남","경상북도":"경북","경상남도":"경남",
+              "제주특별자치도":"제주","제주도":"제주"}
+def nursing_rooms(sido, sigungu="", limit=30):
+    """지역의 수유실 목록(좌표 포함). sido=zoneName(약칭 변환), sigungu=cityName. 거리 정렬 위해 넉넉히 반환."""
+    sido = SIDO_SHORT.get(sido, sido)
+    try:
+        r = requests.get("https://sooyusil.com/api/nursingRoomJSON.do",
+            params={"confirmApiKey": SOOYU_KEY, "zoneName": sido, "cityName": sigungu}, timeout=10)
+        rooms = r.json().get("roomList", [])
+    except Exception:
+        return []
+    out = []
+    for x in rooms[:limit]:
+        try: lat, lon = float(x.get("gpsLat")), float(x.get("gpsLong"))
+        except (TypeError, ValueError): lat, lon = None, None
+        out.append({"이름": x.get("roomName"), "주소": x.get("address"),
+                    "전화": x.get("managerTelNo"), "종류": x.get("roomTypeName"),
+                    "위치": x.get("location"), "아빠이용": x.get("fatherUseNm"),
+                    "위도": lat, "경도": lon})
+    return out
+
+
+# ── 기상청 단기예보 ──
+import math, datetime
+WEATHER = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0"
+
+def latlon_to_grid(lat, lon):
+    """위경도 → 기상청 LCC 격자(nx, ny)"""
+    RE, GRID, SLAT1, SLAT2, OLON, OLAT, XO, YO = 6371.00877, 5.0, 30.0, 60.0, 126.0, 38.0, 43, 136
+    DEG = math.pi / 180.0
+    re = RE / GRID; slat1 = SLAT1*DEG; slat2 = SLAT2*DEG; olon = OLON*DEG; olat = OLAT*DEG
+    sn = math.tan(math.pi*0.25 + slat2*0.5) / math.tan(math.pi*0.25 + slat1*0.5)
+    sn = math.log(math.cos(slat1)/math.cos(slat2)) / math.log(sn)
+    sf = math.tan(math.pi*0.25 + slat1*0.5); sf = (sf**sn) * math.cos(slat1) / sn
+    ro = math.tan(math.pi*0.25 + olat*0.5); ro = re*sf / (ro**sn)
+    ra = math.tan(math.pi*0.25 + lat*DEG*0.5); ra = re*sf / (ra**sn)
+    theta = lon*DEG - olon
+    if theta > math.pi: theta -= 2*math.pi
+    if theta < -math.pi: theta += 2*math.pi
+    theta *= sn
+    return int(ra*math.sin(theta) + XO + 0.5), int(ro - ra*math.cos(theta) + YO + 0.5)
+
+def get_weather(lat, lon, target_date=None):
+    """좌표의 단기예보(최대 3일). target_date='YYYYMMDD'. 범위 밖이면 안내."""
+    try:
+        nx, ny = latlon_to_grid(float(lat), float(lon))
+    except (TypeError, ValueError):
+        return {"안내": "좌표 정보가 없어 날씨를 조회할 수 없습니다."}
+    items = None
+    base = datetime.datetime.now() - datetime.timedelta(days=1)   # 전날 2300 발표 = 안전
+    p = {"serviceKey": DATA_KEY, "dataType": "JSON", "base_date": base.strftime("%Y%m%d"),
+         "base_time": "2300", "nx": nx, "ny": ny, "numOfRows": 1000, "pageNo": 1}
+    for _ in range(2):
+        try:
+            r = requests.get(f"{WEATHER}/getVilageFcst", params=p, timeout=10)
+            items = r.json()["response"]["body"]["items"]["item"]
+            break
+        except Exception:
+            continue
+    if not items:
+        return {"날짜": target_date or "", "안내": "날씨 조회 일시 실패(예보 범위 밖이거나 기상청 일시 오류)"}
+    tgt = target_date or items[0]["fcstDate"]
+    day = [i for i in items if i["fcstDate"] == tgt]
+    if not day:
+        return {"날짜": tgt, "안내": "단기예보 범위(약 3일 이내)를 벗어나 날씨 정보가 없습니다."}
+    val = {}
+    for i in day:
+        c = i["category"]
+        if c in ("TMN", "TMX"): val[c] = i["fcstValue"]
+        elif c == "POP": val["POP"] = max(val.get("POP", 0), int(i["fcstValue"]))
+        elif c in ("SKY", "PTY") and c not in val: val[c] = i["fcstValue"]
+    sky = {"1":"맑음","3":"구름많음","4":"흐림"}.get(val.get("SKY"), "-")
+    pty = {"0":"없음","1":"비","2":"비/눈","3":"눈","4":"소나기"}.get(val.get("PTY","0"), "없음")
+    warn = ""
+    if val.get("PTY") in ("2", "3"): warn = "눈/빙판 — 휠체어·유아차 이동 각별히 주의"
+    elif val.get("PTY") in ("1", "4"): warn = "비 — 우천 시 이동 주의"
+    return {"날짜": tgt, "하늘": sky, "강수형태": pty,
+            "최저기온": val.get("TMN"), "최고기온": val.get("TMX"),
+            "강수확률": val.get("POP"), "주의": warn}
+
+
+if __name__ == "__main__":
+    import sys; sys.stdout.reconfigure(encoding="utf-8")
+    print("=== 강원 무장애 관광지 3건 ===")
+    places, total = search_places("강원", "관광지", rows=3)
+    print(f"총 {total}건")
+    for p in places: print(" -", p["title"], "|", p["addr"])
+    print("\n=== 첫 장소 접근성 상세 ===")
+    if places:
+        d = accessibility_detail(places[0]["id"])
+        for k, v in d.items(): print(" ", k, "=", str(v)[:50])
+    print("\n=== 카카오맵 검색(강릉 카페) ===")
+    for k in kakao_search("강릉 카페", 3): print(" -", k["name"], "|", k["addr"])
