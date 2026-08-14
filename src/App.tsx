@@ -2,73 +2,74 @@ import { useMemo, useState } from 'react';
 import { recommendTrip } from './lib/api';
 import { openExternal, shareText } from './lib/platform';
 import { loadProfile, loadSavedRoutes, saveProfile, saveSavedRoutes } from './lib/storage';
-import { NEEDS_OPTIONS, type RecommendationResponse, type SavedRoute, type TripRequest } from './types';
+import { NEEDS_OPTIONS, type Need, type RecommendationResponse, type SavedRoute, type TripRequest } from './types';
 import './app.css';
 
+type Tab = 'explore' | 'routes' | 'saved';
+type Trust = 'verified' | 'partial' | 'unknown';
 const initial = loadProfile();
+const convenience: Record<Need, string[]> = {
+  '휠체어': ['계단 없는 출입', '엘리베이터', '장애인 화장실'],
+  '영유아': ['유아차 이동', '수유실', '기저귀교환대'],
+  '임산부': ['휴식 공간', '가까운 화장실', '엘리베이터'],
+  '고령': ['계단 없는 출입', '휴식 공간', '가까운 교통'],
+};
 
-function App() {
-  const [request, setRequest] = useState<TripRequest>({ region: initial.region, needs: initial.need, origin: '' });
+function trustOf(points?: string[]): Trust {
+  if (!points?.length) return 'unknown';
+  return points.length >= 3 ? 'verified' : 'partial';
+}
+
+function TrustBadge({ state, count }: { state: Trust; count?: number }) {
+  const label = state === 'verified' ? `검증됨${count ? ` · ${count}개 확인` : ''}` : state === 'partial' ? '일부 확인' : '정보 부족';
+  const symbol = state === 'verified' ? '✓' : state === 'partial' ? '!' : '?';
+  return <span className={`trust ${state}`} aria-label={label}><b aria-hidden="true">{symbol}</b>{label}</span>;
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('explore');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [request, setRequest] = useState<TripRequest>({ region: initial.region, needs: initial.need, origin: '', date: '' });
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
   const [saved, setSaved] = useState<SavedRoute[]>(loadSavedRoutes());
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
   const trip = response?.data;
-  const isSaved = useMemo(() => !!trip && saved.some((item) => item.result.지역 === trip.지역 && item.request.needs === request.needs), [saved, trip, request.needs]);
+  const isSaved = useMemo(() => !!trip && saved.some((item) => item.result.지역 === trip.지역 && item.request.needs === request.needs), [trip, saved, request.needs]);
 
-  async function handleSearch(event: React.FormEvent) {
+  async function search(event: React.FormEvent) {
     event.preventDefault();
     if (!request.region.trim()) return setError('여행할 지역을 입력해 주세요.');
-    setLoading(true); setError(''); setNotice(''); saveProfile({ region: request.region.trim(), need: request.needs });
+    setLoading(true); setError(''); setMessage(''); saveProfile({ region: request.region.trim(), need: request.needs });
     try { setResponse(await recommendTrip({ ...request, region: request.region.trim() })); }
-    catch (err) { setError(err instanceof Error ? err.message : '코스를 만들지 못했어요.'); }
+    catch (e) { setError(e instanceof Error ? e.message : '지금은 코스를 만들 수 없어요.'); }
     finally { setLoading(false); }
   }
-
-  function handleSave() {
+  function saveRoute() {
     if (!trip || isSaved) return;
     const next = [{ id: crypto.randomUUID(), createdAt: new Date().toISOString(), request, result: trip }, ...saved].slice(0, 20);
-    setSaved(next); saveSavedRoutes(next); setNotice('이 코스를 내 코스에 저장했어요.');
+    setSaved(next); saveSavedRoutes(next); setMessage('내 코스에 저장했어요.');
   }
-
-  async function handleShare() {
+  async function shareRoute() {
     if (!trip) return;
-    try { await shareText(`클리어루트 · ${trip.지역} 안심 코스`, `${trip.지역} ${request.needs} 여행 코스\n${trip.추천_관광지.map((place, index) => `${index + 1}. ${place.이름}`).join('\n')}`); setNotice('코스 정보를 공유했어요.'); }
-    catch (err) { setNotice(err instanceof Error ? err.message : '공유할 수 없어요.'); }
+    try { await shareText(`${trip.지역} 안심 코스`, `${trip.지역} · ${request.needs}\n${trip.추천_관광지.map((p, i) => `${i + 1}. ${p.이름}`).join('\n')}`); setMessage('코스 정보를 공유했어요.'); }
+    catch { setMessage('이 기기에서는 공유를 완료할 수 없어요.'); }
   }
+  function chooseSaved(item: SavedRoute) { setRequest(item.request); setResponse({ data: item.result, meta: { mode: 'demo', source: '내 저장 코스', updatedAt: item.createdAt } }); setTab('explore'); }
 
-  return <main className="app-shell">
-    <header className="hero">
-      <div className="brand"><img src={`${import.meta.env.BASE_URL}clearroute-mark.png`} alt="클리어루트" onError={(e) => { e.currentTarget.style.display = 'none'; }} /><span>클리어루트</span></div>
-      <p className="eyebrow">무장애 여행</p><h1>갈 수 있는 여행만,<br />클리어루트</h1>
-      <p className="hero-copy">내 조건에 맞는 장소와 이동 동선을, 확인 근거와 함께 찾아드려요.</p>
-    </header>
-
-    <section className="search-card" aria-labelledby="search-title">
-      <h2 id="search-title">나에게 맞는 코스 찾기</h2>
-      <form onSubmit={handleSearch}>
-        <label>여행할 지역<input value={request.region} onChange={(e) => setRequest({ ...request, region: e.target.value })} placeholder="예: 강릉, 해운대, 서울" maxLength={80} /></label>
-        <div className="need-grid" role="group" aria-label="여행 조건">{NEEDS_OPTIONS.map((need) => <button type="button" key={need} className={request.needs === need ? 'need active' : 'need'} onClick={() => setRequest({ ...request, needs: need })}>{need}</button>)}</div>
-        <label>출발지 <span className="optional">선택</span><input value={request.origin ?? ''} onChange={(e) => setRequest({ ...request, origin: e.target.value })} placeholder="예: 서울역" maxLength={120} /></label>
-        <button className="primary" type="submit" disabled={loading}>{loading ? '안심 코스를 만드는 중' : '안심 코스 만들기'}</button>
-      </form>
-      {error && <p className="message error" role="alert">{error}</p>}{notice && <p className="message" role="status">{notice}</p>}
-    </section>
-
-    {!trip && <section className="principles"><h2>왜 안심할 수 있나요?</h2><div><article><b>조건별 확인</b><p>휠체어·영유아·임산부·고령자 조건을 나누어 봐요.</p></article><article><b>근거를 함께</b><p>확인된 편의시설과 데이터 출처를 분리해 보여드려요.</p></article><article><b>동선까지 연결</b><p>교통 거점에서 출발해 가까운 장소를 이어드려요.</p></article></div></section>}
-
-    {trip && <section className="result" aria-live="polite">
-      <div className="result-head"><div><p className="eyebrow">{request.needs} 맞춤</p><h2>{trip.지역} 안심 코스</h2><p>{trip.안내}</p></div><span className={response.meta.mode === 'live' ? 'live' : 'demo'}>{response.meta.mode === 'live' ? '실시간 데이터' : '미리보기'}</span></div>
-      {trip.여행일_날씨?.하늘 && <div className="weather">여행 날씨 · {trip.여행일_날씨.하늘} {trip.여행일_날씨.최저기온}–{trip.여행일_날씨.최고기온}℃ · 강수 {trip.여행일_날씨.강수확률}%</div>}
-      {trip.교통거점?.[0] && <div className="hub"><b>출발 기준</b><span>{trip.교통거점[0].이름}{trip.교통거점[0].거리_m ? ` · ${trip.교통거점[0].거리_m.toLocaleString()}m` : ''}</span></div>}
-      <ol className="places">{trip.추천_관광지.map((place, index) => <li key={`${place.이름}-${index}`}><span className="order">{index + 1}</span><article><h3>{place.이름}</h3><p className="address">{place.주소}</p><div className="tags">{place.안심포인트?.slice(0, 3).map((point) => <span key={point}>{point}</span>)}</div>{place.허브_km !== undefined && <p className="small">출발지에서 {place.허브_km}km · 약 {place.허브_분}분</p>}<p className="source">{place.검증 ?? '접근성 정보 확인 필요'}</p>{place.좌표?.x && place.좌표?.y && <button className="link-button" onClick={() => openExternal(`https://map.kakao.com/link/to/${encodeURIComponent(place.이름)},${place.좌표?.y},${place.좌표?.x}`)}>지도에서 보기</button>}</article></li>)}</ol>
-      {trip.장애인콜택시?.[0] && <div className="support"><b>교통약자 이동지원</b><span>{trip.장애인콜택시[0].센터} {trip.장애인콜택시[0].예약전화 ? `· ${trip.장애인콜택시[0].예약전화}` : ''}</span></div>}
-      <div className="actions"><button onClick={handleSave} disabled={isSaved}>{isSaved ? '저장됨' : '내 코스에 저장'}</button><button onClick={handleShare}>코스 공유</button></div>
-      <p className="disclaimer">시설 정보는 변동될 수 있어요. 방문 전 운영 여부와 필요한 편의시설을 다시 확인해 주세요.</p>
-    </section>}
-    {saved.length > 0 && <section className="saved"><h2>내가 저장한 코스</h2>{saved.slice(0, 3).map((item) => <button key={item.id} onClick={() => { setRequest(item.request); setResponse({ data: item.result, meta: { mode: 'demo', updatedAt: item.createdAt, source: '내 저장 코스' } }); }}>{item.result.지역} · {item.request.needs}</button>)}</section>}
+  return <main className="cr-app">
+    <header className="topbar"><div className="wordmark"><span className="mark">C</span><strong>클리어루트</strong></div><button className="profile-button" onClick={() => setProfileOpen(true)} aria-label="내 여행 조건 수정"><span>내 조건</span><b>{request.needs}</b></button></header>
+    {tab === 'explore' && <>
+      <section className="intro"><p className="kicker">ACCESSIBLE TRAVEL</p><h1>어디든 가기 전에,<br /><em>갈 수 있는지</em>부터.</h1><p>내게 필요한 편의를 기준으로 장소와 이동 동선을 찾아드려요.</p></section>
+      <section className="search-panel" aria-labelledby="search-heading"><h2 id="search-heading">여행 계획하기</h2><form onSubmit={search}><label>어디로 떠날까요?<input value={request.region} onChange={(e) => setRequest({ ...request, region: e.target.value })} placeholder="지역 또는 관광지" /></label><div className="row-fields"><label>날짜<input type="date" value={request.date ?? ''} onChange={(e) => setRequest({ ...request, date: e.target.value })} /></label><label>출발지<input value={request.origin ?? ''} onChange={(e) => setRequest({ ...request, origin: e.target.value })} placeholder="선택" /></label></div><div className="profile-summary"><span>내 조건</span><div>{convenience[request.needs].slice(0, 2).map((v) => <i key={v}>{v}</i>)}<button type="button" onClick={() => setProfileOpen(true)}>수정</button></div></div><button className="main-cta" disabled={loading}>{loading ? '코스를 확인하는 중' : '안심 코스 추천받기'}<span>→</span></button></form></section>
+      {error && <p className="notice error" role="alert">{error}</p>}{message && <p className="notice" role="status">{message}</p>}
+      {!trip && <section className="principle-strip"><span>01</span><p><b>확인된 정보만 보여드려요.</b><br />정보가 없으면, 없다고 알려드려요.</p></section>}
+      {trip && <section className="results" aria-live="polite"><div className="result-title"><div><p className="kicker">{request.needs} 여행</p><h2>{trip.지역}의 갈 만한 곳</h2></div><TrustBadge state={response?.meta.mode === 'live' ? 'verified' : 'partial'} /></div>{trip.여행일_날씨?.하늘 && <div className="weather-line"><b>여행 날씨</b><span>{trip.여행일_날씨.하늘} · {trip.여행일_날씨.최저기온}–{trip.여행일_날씨.최고기온}℃ · 비 {trip.여행일_날씨.강수확률}%</span></div>}<div className="mode-tabs"><button className="selected">목록</button><button type="button" onClick={() => setMessage('지도 기능은 실제 좌표 데이터 연결 후 제공됩니다.')}>지도</button><button type="button" onClick={() => setProfileOpen(true)}>필터</button></div><ol className="place-list">{trip.추천_관광지.slice(0, 6).map((place, index) => { const trust = trustOf(place.안심포인트); return <li key={`${place.이름}-${index}`}><span className="place-index">{String(index + 1).padStart(2, '0')}</span><article><h3>{place.이름}</h3><TrustBadge state={trust} count={place.안심포인트?.length} /><div className="facts">{place.안심포인트?.slice(0, 3).map((point) => <span key={point}>{point}</span>)}</div><p className="travel-info">{place.허브_km !== undefined ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분` : '이동 정보 확인 중'}</p><p className="source-info">출처 · {place.검증 ?? '정보 확인 필요'}</p>{place.좌표?.x && place.좌표?.y && <button className="text-link" onClick={() => openExternal(`https://map.kakao.com/link/to/${encodeURIComponent(place.이름)},${place.좌표?.y},${place.좌표?.x}`)}>길찾기</button>}</article></li>; })}</ol>{trip.장애인콜택시?.[0] && <aside className="support-card"><span>이동지원</span><b>{trip.장애인콜택시[0].센터}</b><p>{trip.장애인콜택시[0].예약전화 ?? '예약 정보 확인 필요'}</p></aside>}<div className="result-actions"><button onClick={saveRoute} disabled={isSaved}>{isSaved ? '저장됨' : '내 코스 저장'}</button><button onClick={shareRoute}>공유</button></div><p className="disclaimer">시설 정보는 변동될 수 있어요. 출발 전 운영 여부와 필요한 편의시설을 다시 확인해 주세요.</p></section>}
+    </>}
+    {tab === 'routes' && <section className="empty-page"><p className="kicker">MY ROUTES</p><h1>내 코스</h1>{saved.length ? saved.map((item) => <button className="saved-row" key={item.id} onClick={() => chooseSaved(item)}><b>{item.result.지역} · {item.request.needs}</b><span>{item.result.추천_관광지.length}곳 둘러보기 →</span></button>) : <p>저장한 코스가 없어요. 탐색에서 첫 안심 코스를 만들어 보세요.</p>}</section>}
+    {tab === 'saved' && <section className="empty-page"><p className="kicker">SAVED</p><h1>저장</h1><p>장소 저장 기능은 다음 업데이트에서 내 코스와 분리해 제공합니다.</p><button className="outline-button" onClick={() => setTab('explore')}>장소 탐색하기</button></section>}
+    <nav className="bottom-nav" aria-label="주요 메뉴">{([['explore','탐색','⌕'],['routes','내 코스','◫'],['saved','저장','♡']] as const).map(([id,label,icon]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}</nav>
+    {profileOpen && <div className="sheet-backdrop" role="presentation" onClick={() => setProfileOpen(false)}><section className="profile-sheet" role="dialog" aria-modal="true" aria-label="내 여행 조건" onClick={(e) => e.stopPropagation()}><div className="sheet-handle" /><p className="kicker">MY ACCESSIBILITY</p><h2>누구와 어떻게<br />여행하나요?</h2><p>진단명 대신 필요한 편의를 선택해요. 언제든 바꿀 수 있어요.</p><div className="need-options">{NEEDS_OPTIONS.map((need) => <button key={need} className={request.needs === need ? 'chosen' : ''} onClick={() => setRequest({ ...request, needs: need })}>{need}<span>{convenience[need][0]}</span></button>)}</div><button className="main-cta" onClick={() => setProfileOpen(false)}>이 조건으로 둘러보기 <span>→</span></button></section></div>}
   </main>;
 }
-export default App;
