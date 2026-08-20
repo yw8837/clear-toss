@@ -48,16 +48,46 @@ def diaper_stations(sigungu: str, limit: int = 5, sido: str = ""):
         return []
 
 def transport_center(sigungu: str, sido: str = ""):
-    """코스 지역의 교통약자 이동지원센터(장애인콜택시). 시군구 우선, 없으면 시도 광역센터."""
+    """방문 지역의 교통약자 이동지원센터(장애인콜택시)를 찾는다.
+
+    같은 시도 안에서만 찾는다. 시군구 전용 센터가 있으면 그것을 먼저 쓰고,
+    없으면 그 시도의 광역센터를 쓴다. 시도를 모르면 아무것도 돌려주지 않는다.
+    엉뚱한 지역 번호를 보여주느니 안 보여주는 편이 낫기 때문이다.
+    """
+    sigungu = (sigungu or "").strip()
+    sido = (sido or "").strip()
+    if not sido:
+        return []
+
+    base = (
+        "select name, phone, wheelchair_cars, hours, area "
+        "from transport_centers where sido = %s"
+    )
+    order = " order by wheelchair_cars desc nulls last"
+
     try:
         c = _connect()
         cur = c.cursor()
-        q = "select name, phone, wheelchair_cars, hours, area from transport_centers where %s order by wheelchair_cars desc nulls last"
-        cur.execute(q % "sigungu=%s", (sigungu,))
-        rows = cur.fetchall()
-        if not rows and sido:
-            cur.execute(q % "sido=%s", (sido,))
+
+        rows = []
+        if sigungu:
+            # 시군구 전용 센터를 먼저 찾는다.
+            cur.execute(base + " and sigungu = %s" + order, (sido, sigungu))
+            rows = cur.fetchall()
+
+        if not rows:
+            # 시군구 센터가 없으면 같은 시도의 광역센터를 쓴다.
+            cur.execute(
+                base + " and (sigungu is null or sigungu = '')" + order,
+                (sido,),
+            )
             rows = cur.fetchall()[:3]
+
+        if not rows:
+            # 그래도 없으면 같은 시도 안에서 아무 센터나 찾는다.
+            cur.execute(base + order, (sido,))
+            rows = cur.fetchall()[:3]
+
         c.close()
         return [{"센터": n, "예약전화": p, "휠체어차량": f"{w}대", "운영": h, "운행지역": a}
                 for n, p, w, h, a in rows]

@@ -8,7 +8,7 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -118,6 +118,36 @@ def _ensure_backend_config() -> None:
         raise RuntimeError('backend secrets are not configured')
 
 
+# 추천 결과 보관소.
+# 접근성 정보는 분 단위로 바뀌지 않으므로 잠시 보관해도 안전하다.
+# 같은 조건을 다시 검색하면 외부 공공 API를 다시 부르지 않는다.
+RECOMMEND_CACHE_TTL_SECONDS = int(os.getenv('RECOMMEND_CACHE_TTL', '1800'))
+RECOMMEND_CACHE_MAX_ENTRIES = 200
+
+_recommend_cache: "OrderedDict[tuple[str, str, str, str], tuple[float, dict[str, Any]]]" = OrderedDict()
+
+
+def _cache_lookup(key: tuple[str, str, str, str]) -> dict[str, Any] | None:
+    """보관된 결과가 아직 쓸 만하면 돌려준다."""
+    entry = _recommend_cache.get(key)
+    if entry is None:
+        return None
+    saved_at, value = entry
+    if time.monotonic() - saved_at > RECOMMEND_CACHE_TTL_SECONDS:
+        _recommend_cache.pop(key, None)
+        return None
+    _recommend_cache.move_to_end(key)
+    return value
+
+
+def _cache_store(key: tuple[str, str, str, str], value: dict[str, Any]) -> None:
+    """결과를 보관한다. 오래된 것부터 밀어낸다."""
+    _recommend_cache[key] = (time.monotonic(), value)
+    _recommend_cache.move_to_end(key)
+    while len(_recommend_cache) > RECOMMEND_CACHE_MAX_ENTRIES:
+        _recommend_cache.popitem(last=False)
+
+
 def _run_recommendation(region: str, needs: str, date: str, origin: str) -> dict[str, Any]:
     try:
         _ensure_backend_config()
@@ -125,6 +155,40 @@ def _run_recommendation(region: str, needs: str, date: str, origin: str) -> dict
         return _recommend(region, needs, date, origin)
     except Exception as exc:  # 내부 키·외부 API 상세는 클라이언트에 노출하지 않는다.
         raise RuntimeError('recommendation engine unavailable') from exc
+
+
+# 서버가 켜지면 자주 찾는 지역을 미리 조회해 둔다.
+# 첫 사용자가 20초 넘게 기다리는 일을 줄이기 위한 준비 과정이다.
+WARMUP_REGIONS = [
+    ('서울', '휠체어'), ('서울', '영유아'),
+    ('부산', '휠체어'), ('제주', '휠체어'),
+    ('경기', '휠체어'), ('인천', '휠체어'),
+]
+WARMUP_ENABLED = os.getenv('WARMUP_ON_START', '1') == '1'
+
+
+async def _warmup_cache() -> None:
+    """인기 지역을 하나씩 천천히 조회해 보관해 둔다."""
+    for region, needs in WARMUP_REGIONS:
+        key = (region, needs, '', '')
+        if _cache_lookup(key) is not None:
+            continue
+        try:
+            result = await asyncio.wait_for(
+                asyncio.to_thread(_run_recommendation, region, needs, '', ''),
+                timeout=60,
+            )
+            _cache_store(key, result)
+        except Exception:
+            # 예열 실패는 서비스에 영향을 주지 않는다. 조용히 넘어간다.
+            pass
+        await asyncio.sleep(2)
+
+
+@app.on_event('startup')
+async def _on_startup() -> None:
+    if WARMUP_ENABLED:
+        asyncio.create_task(_warmup_cache())
 
 
 @app.get('/healthz')
@@ -155,11 +219,17 @@ async def recommend(
         if item.strip() in ALLOWED_DETAILS
     ][:4]
 
+    cache_key = (clean_region, clean_needs, date, clean_origin)
+    result = _cache_lookup(cache_key)
+    cache_hit = result is not None
+
     try:
-        result = await asyncio.wait_for(
-            asyncio.to_thread(_run_recommendation, clean_region, clean_needs, date, clean_origin),
-            timeout=45,
-        )
+        if result is None:
+            result = await asyncio.wait_for(
+                asyncio.to_thread(_run_recommendation, clean_region, clean_needs, date, clean_origin),
+                timeout=45,
+            )
+            _cache_store(cache_key, result)
     except asyncio.TimeoutError as exc:
         raise HTTPException(status_code=504, detail='추천 데이터 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.') from exc
     except RuntimeError as exc:
@@ -188,6 +258,7 @@ async def recommend(
             'coverage': coverage,
             'placeCount': len(places),
             'details': clean_details,
+            'cached': cache_hit,
         },
     }
 

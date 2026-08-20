@@ -1,12 +1,19 @@
 # -*- coding: utf-8 -*-
 """클리어루트 — 공공 API 래퍼 (무장애여행 / 카카오맵)
 ※ 공모전 임시 키. 배포 시 환경변수로 분리할 것."""
-import os, requests
+import os, threading, requests
+
+# 외부 공공 API에 한 번에 보낼 수 있는 요청 수를 제한한다.
+# 제한이 없으면 사용자 요청이 겹칠 때 상류가 먼저 지쳐 빈 결과가 돌아온다.
+# 조금 기다리더라도 각 호출을 끝까지 마치는 편이 결과가 정확하다.
+_MAX_UPSTREAM_CALLS = int(os.environ.get("UPSTREAM_CONCURRENCY", "6"))
+_upstream_gate = threading.Semaphore(_MAX_UPSTREAM_CALLS)
 
 # 배포 시 환경변수로 주입(코드 노출 방지). 미설정 시 로컬 기본값(공모전 임시키).
-DATA_KEY = os.environ.get("DATA_KEY", "26ee0712b6098d4e342e8145d551705711f67b70aa19cfb94b67862ff0f490cd").strip()
-KAKAO_KEY = os.environ.get("KAKAO_KEY", "b61c18b693156537c07b2050d3d5156c").strip()
-SOOYU_KEY = os.environ.get("SOOYU_KEY", "7893-00CD-6114-83EA-BBF0-976A-5E8F-994E").strip()  # 수유정보알리미
+# 키는 환경변수에서만 읽는다. 소스에 적어 두면 저장소 이력에 남아 그대로 유출된다.
+DATA_KEY = os.environ.get("DATA_KEY", "").strip()      # 한국관광공사 무장애 여행정보
+KAKAO_KEY = os.environ.get("KAKAO_KEY", "").strip()    # 카카오맵
+SOOYU_KEY = os.environ.get("SOOYU_KEY", "").strip()    # 수유정보알리미
 
 BARRIER = "https://apis.data.go.kr/B551011/KorWithService2"   # 무장애 여행정보
 
@@ -24,7 +31,8 @@ def _get(url, params):
     p = {"serviceKey":DATA_KEY,"MobileOS":"ETC","MobileApp":"clearroute","_type":"json", **params}
     for attempt in range(2):   # 일시 timeout/오류 시 1회 재시도 (data.go.kr 불안정 대비)
         try:
-            r = requests.get(url, params=p, timeout=15)
+            with _upstream_gate:
+                r = requests.get(url, params=p, timeout=15)
             body = r.json()["response"]["body"]
             items = body.get("items")
             rows = items.get("item", []) if items else []

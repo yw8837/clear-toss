@@ -20,6 +20,60 @@ mcp = FastMCP("ClearRoute", host="0.0.0.0", port=int(os.environ.get("PORT", 8000
 
 
 import math as _math
+# 주소에 적힌 시도 이름을 표준 명칭으로 다듬는다.
+# 공공데이터가 '전남광주통합특별시'처럼 실제와 다른 표기를 내려주는 경우가 있어
+# 그대로 쓰면 지역별 안내(장애인콜택시 등)가 통째로 비어 버린다.
+_SIDO_STANDARD = {
+    "서울": "서울특별시", "부산": "부산광역시", "대구": "대구광역시",
+    "인천": "인천광역시", "광주": "광주광역시", "대전": "대전광역시",
+    "울산": "울산광역시", "세종": "세종특별자치시", "경기": "경기도",
+    "강원": "강원특별자치도", "충북": "충청북도", "충남": "충청남도",
+    "전북": "전북특별자치도", "전남": "전라남도", "경북": "경상북도",
+    "경남": "경상남도", "제주": "제주특별자치도",
+}
+
+# 주소 앞머리에 붙어 나오는 별칭. 왼쪽 표기를 만나면 오른쪽 지역으로 읽는다.
+_SIDO_ALIASES = {
+    "전남광주통합특별시": "광주광역시",
+    "광주광역시": "광주광역시",
+    "강원도": "강원특별자치도",
+    "전라북도": "전북특별자치도",
+    "제주도": "제주특별자치도",
+}
+
+
+def _normalize_sido(raw: str, full_address: str = "") -> str:
+    """주소에서 읽은 시도 표기를 데이터베이스와 같은 이름으로 맞춘다."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+
+    # 이미 알려진 별칭이면 바로 바꾼다.
+    if raw in _SIDO_ALIASES:
+        return _SIDO_ALIASES[raw]
+
+    # 표준 명칭 그대로면 그대로 쓴다.
+    if raw in _SIDO_STANDARD.values():
+        return raw
+
+    # 짧은 이름이면 표준 명칭으로 늘린다.
+    if raw in _SIDO_STANDARD:
+        return _SIDO_STANDARD[raw]
+
+    # 위 어디에도 없으면 표기 안에 지역 이름이 섞여 있는지 찾아본다.
+    # '전남광주통합특별시'처럼 두 지역명이 함께 있으면 뒤쪽을 우선한다.
+    haystack = raw or full_address
+    best_name, best_pos = "", -1
+    for short, standard in _SIDO_STANDARD.items():
+        pos = haystack.rfind(short)
+        if pos > best_pos:
+            best_name, best_pos = standard, pos
+    if best_name:
+        return best_name
+
+    return raw
+
+
 def _haversine_m(lat1, lon1, lat2, lon2):
     """두 좌표 간 직선거리(m). 관광지↔근처 스팟 거리 계산."""
     R = 6371000; p = _math.pi / 180
@@ -357,7 +411,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
     }
 
     parts = (place.get("주소") or "").split()
-    sido = parts[0] if parts else ""
+    sido = _normalize_sido(parts[0] if parts else "", " ".join(parts))
     sgg = parts[1] if len(parts) > 1 else ""
     centers = db.transport_center(sgg, sido)
     if centers:
@@ -464,7 +518,7 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
 
     # 코스 지역 행정구역 (시도/시군구)
     parts = spots[0]["주소"].split() if spots else []
-    sido = parts[0] if parts else ""
+    sido = _normalize_sido(parts[0] if parts else "", " ".join(parts))
     sgg = parts[1] if len(parts) > 1 else ""
 
     # 교통약자 이동지원센터(장애인콜택시) + 교통거점(어떻게 오나)
@@ -632,7 +686,7 @@ def how_to_get_there(destination: str, origin: str = "") -> str:
     dest = d[0]
     link = _kakao_link(dest["name"], dest["x"], dest["y"])
     parts = (dest["addr"] or "").split()
-    sido = parts[0] if parts else ""
+    sido = _normalize_sido(parts[0] if parts else "", " ".join(parts))
     sgg = parts[1] if len(parts) > 1 else ""
     L = [f"🧭 **{dest['name']}** 가는 법 (교통약자)", f"📍 {dest['addr']}", f"🗺️ [카카오맵 길찾기]({link})", ""]
 
