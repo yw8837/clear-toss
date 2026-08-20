@@ -129,11 +129,14 @@ def _verify_for(acc: dict, needs: str):
 
 def _collect_verified(mapx, mapy, category, want, scan, needs, radius=15000):
     """좌표 반경 내에서 'needs 그룹 기준' 접근성 검증된 장소만 want개 (거리순).
-    위치기반 → 코스 장소가 가까운 곳끼리 모임(흩어짐·택시비 문제 해결)."""
+
+    목적지 정보 확인용이므로 수집 후보를 넘넘하게 잡고, 가까운 곳부터 검증한다.
+    후보가 부족해 빈 결과가 나오는 일을 막는 것이 핵심이다."""
     items, total = apis.search_by_location(mapx, mapy, category, radius=radius, rows=scan)
     items = [it for it in items if it.get("id")]
-    random.shuffle(items)   # 매번 다른 조합으로 — 반경 내라 셔플해도 근접 유지
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    # 거리순으로 가깝게 정렬해 가까운 곳부터 검증한다(무작위 추출로 0건이 되는 것을 막는다).
+    items.sort(key=lambda it: it.get("dist") or 0)
+    with ThreadPoolExecutor(max_workers=8) as ex:
         accs = list(ex.map(lambda it: apis.accessibility_detail(it["id"]), items))
     verified = []
     for it, acc in zip(items, accs):
@@ -274,15 +277,23 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
             return {"지역": region, "요청_니즈": needs or "전체", "안내": msg,
                     "추천_관광지": [], "추천_음식점": [], "추천_숙박": [], "표시카드": msg}
         origin_place = found[0]
-    big = 25 if needs == "영유아" else 15   # 영유아 항목은 적어 관광지만 더 넓게 스캔
-    # 좌표 반경 내에서 수집 (카테고리 병렬) — 근처 장소만 모여 동선·택시비가 현실적
+    # 목적지 정보 확인 서비스라 후보를 넓게 잡는다.
+    # 지역에 데이터가 있는데도 빈 결과가 나가는 것이 가장 큰 문제였다.
+    big = 90 if needs == "영유아" else 60
     with ThreadPoolExecutor(max_workers=3) as ex:
-        f_spots = ex.submit(_collect_verified, mapx, mapy, "관광지", 4, big, needs)
-        f_foods = ex.submit(_collect_verified, mapx, mapy, "음식점", 2, 12, needs)
-        f_stays = ex.submit(_collect_verified, mapx, mapy, "숙박", 1, 10, needs)
+        f_spots = ex.submit(_collect_verified, mapx, mapy, "관광지", 6, big, needs)
+        f_foods = ex.submit(_collect_verified, mapx, mapy, "음식점", 2, 30, needs)
+        f_stays = ex.submit(_collect_verified, mapx, mapy, "숙박", 1, 24, needs)
         spots, total = f_spots.result()
         foods, _ = f_foods.result()
         stays, _ = f_stays.result()
+
+    # 근처에서 못 찾으면 반경을 넓혀 한 번 더 찾는다.
+    if not spots:
+        spots, total_wide = _collect_verified(
+            mapx, mapy, "관광지", 6, big, needs, radius=40000
+        )
+        total = max(total, total_wide)
 
     # 지정 출발지가 있으면 출발지→가장 가까운 곳→다음 가까운 곳 순으로 코스를 재배열한다.
     if origin_place and spots:

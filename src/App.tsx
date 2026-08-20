@@ -317,11 +317,11 @@ export default function App() {
       {tab === "home" && (
         <>
           <section className="intro">
-            <p className="kicker">ACCESSIBLE TRAVEL</p>
+            <p className="kicker">장벽 없는 여행 도우미</p>
             <h1>
-              그날 그곳에,
+              내가 갈 여행지,
               <br />
-              <em>갈 수 있는지</em> 먼저 확인해요.
+              <em>얼마나 편한지</em> 미리 알아봐요.
             </h1>
             <p>
               휠체어를 타거나 유모차를 끌거나, 어르신과 함께 다니는 분들을
@@ -337,7 +337,7 @@ export default function App() {
               <span className="feature-icon" aria-hidden="true">
                 ♿
               </span>
-              <h2>장소 접근성</h2>
+              <h2>얼마나 편한지</h2>
               <p>
                 경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.
               </p>
@@ -346,7 +346,7 @@ export default function App() {
               <span className="feature-icon" aria-hidden="true">
                 🚕
               </span>
-              <h2>가는 방법</h2>
+              <h2>어떻게 갈지</h2>
               <p>
                 그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.
               </p>
@@ -355,7 +355,7 @@ export default function App() {
               <span className="feature-icon" aria-hidden="true">
                 ☂
               </span>
-              <h2>그날 날씨</h2>
+              <h2>그날 날씨는</h2>
               <p>
                 비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.
               </p>
@@ -364,7 +364,7 @@ export default function App() {
               <span className="feature-icon" aria-hidden="true">
                 ✎
               </span>
-              <h2>직접 제보</h2>
+              <h2>같이 채워요</h2>
               <p>
                 정보가 없거나 실제와 다르면 사진 찍어 보내주세요.
               </p>
