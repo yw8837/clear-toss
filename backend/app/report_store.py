@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -128,6 +129,19 @@ def save_report(record: dict[str, Any]) -> dict[str, Any]:
                 )
                 cur.execute(
                     """
+                    create table if not exists access_report_photos (
+                        id uuid primary key,
+                        report_id uuid not null references access_reports(id) on delete cascade,
+                        mime text not null,
+                        bytes integer not null,
+                        sha256 text not null,
+                        body bytea not null,
+                        created_at timestamptz not null default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
                     insert into access_reports
                         (id, receipt_no, status, place_name, address, needs, facilities, note, photos, created_at)
                     values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
@@ -144,6 +158,33 @@ def save_report(record: dict[str, Any]) -> dict[str, Any]:
                         Json(photo_meta),
                         record["created_at"],
                     ),
+                )
+                # Storage API 키가 없거나 업로드에 실패해도 사진 자체는 PostgreSQL에 보관한다.
+                # 검수 담당자만 DB에서 열어볼 수 있도록 공개 URL을 만들지 않는다.
+                for index, (photo, meta) in enumerate(zip(record.get("photos", []), photo_meta), start=1):
+                    if meta.get("stored"):
+                        continue
+                    cur.execute(
+                        """
+                        insert into access_report_photos
+                            (id, report_id, mime, bytes, sha256, body)
+                        values (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            str(uuid.uuid4()),
+                            record["id"],
+                            photo["mime"],
+                            photo["bytes"],
+                            photo["sha256"],
+                            psycopg2.Binary(photo["blob"]),
+                        ),
+                    )
+                    meta["stored"] = True
+                    meta["path"] = f"database:{record['id']}/{index}"
+                # 사진 저장 결과가 반영된 메타데이터로 갱신한다.
+                cur.execute(
+                    "update access_reports set photos=%s where id=%s",
+                    (Json(photo_meta), record["id"]),
                 )
             persisted = True
         finally:
