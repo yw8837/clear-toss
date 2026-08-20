@@ -78,22 +78,22 @@ function BrandMark() {
     >
       <defs>
         <linearGradient id="cr-grad" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#5DA8F7" />
-          <stop offset="100%" stopColor="#2DD4BF" />
+          <stop offset="0%" stopColor="#2DD4BF" />
+          <stop offset="100%" stopColor="#3B82F6" />
         </linearGradient>
       </defs>
       <path
-        d="M5 25.5c3.2 1.6 6.1.4 8.6-3.6 1.7-2.7 3.3-4 4.9-3.9"
+        d="M6 27.5C11 27.5 13.5 13.5 24.2 13.5"
         fill="none"
         stroke="url(#cr-grad)"
-        strokeWidth="4.4"
+        strokeWidth="4.6"
         strokeLinecap="round"
       />
       <path
-        d="M17.6 18.4 23 25.8 35 9.8"
+        d="M22.2 17.6 25.1 21.3 32.7 11.7"
         fill="none"
-        stroke="url(#cr-grad)"
-        strokeWidth="4.4"
+        stroke="#2DD4BF"
+        strokeWidth="4.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
