@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 import time
 from collections import defaultdict, deque
@@ -12,8 +13,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
+from .report_store import find_report, save_report
+from .reports import ReportError, build_report
 
 LEGACY_DIR = Path(__file__).resolve().parents[1] / 'legacy'
 sys.path.insert(0, str(LEGACY_DIR))
@@ -31,7 +35,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=False,
-    allow_methods=['GET'],
+    allow_methods=['GET', 'POST'],
     allow_headers=['Accept', 'Content-Type'],
 )
 
@@ -46,7 +50,10 @@ PLACEHOLDER_SECRET_MARKERS = (
 )
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 RATE_LIMIT_REQUESTS = 30
+REPORT_LIMIT_WINDOW_SECONDS = 3600.0
+REPORT_LIMIT_REQUESTS = 5
 _request_times: dict[str, deque[float]] = defaultdict(deque)
+_report_times: dict[str, deque[float]] = defaultdict(deque)
 _rate_limit_lock = asyncio.Lock()
 
 
@@ -62,21 +69,37 @@ async def add_security_headers(request: Request, call_next) -> Response:
     return response
 
 
-async def _enforce_rate_limit(request: Request) -> None:
+async def _enforce_limit(
+    request: Request,
+    bucket: dict[str, deque[float]],
+    window: float,
+    allowance: int,
+    message: str,
+) -> None:
     client_key = request.client.host if request.client else 'unknown'
     now = time.monotonic()
     async with _rate_limit_lock:
-        timestamps = _request_times[client_key]
-        while timestamps and now - timestamps[0] >= RATE_LIMIT_WINDOW_SECONDS:
+        timestamps = bucket[client_key]
+        while timestamps and now - timestamps[0] >= window:
             timestamps.popleft()
-        if len(timestamps) >= RATE_LIMIT_REQUESTS:
-            retry_after = max(1, int(RATE_LIMIT_WINDOW_SECONDS - (now - timestamps[0])))
+        if len(timestamps) >= allowance:
+            retry_after = max(1, int(window - (now - timestamps[0])))
             raise HTTPException(
                 status_code=429,
-                detail='요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+                detail=message,
                 headers={'Retry-After': str(retry_after)},
             )
         timestamps.append(now)
+
+
+async def _enforce_rate_limit(request: Request) -> None:
+    await _enforce_limit(
+        request,
+        _request_times,
+        RATE_LIMIT_WINDOW_SECONDS,
+        RATE_LIMIT_REQUESTS,
+        '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+    )
 
 
 def _ensure_backend_config() -> None:
@@ -131,11 +154,100 @@ async def recommend(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail='추천 데이터를 지금 불러올 수 없어요. 잠시 후 다시 시도해 주세요.') from exc
 
+    places = result.get('추천_관광지') or []
+    has_support = bool(result.get('장애인콜택시'))
+    if not result.get('교통거점') and not places and not has_support:
+        coverage = 'not_found'  # 지오코딩 실패 또는 확보 정보 없음
+    elif not places:
+        coverage = 'empty'  # 장소는 없지만 이동지원·날씨는 안내 가능
+    elif len(places) < 2:
+        coverage = 'partial'
+    else:
+        coverage = 'ok'
+
     return {
         'data': result,
         'meta': {
             'mode': 'live',
             'updatedAt': datetime.now(timezone.utc).isoformat(),
             'source': '한국관광공사 무장애 여행정보 및 연결 데이터',
+            'coverage': coverage,
+            'placeCount': len(places),
         },
     }
+
+
+@app.post('/api/v1/reports')
+async def create_report(
+    request: Request,
+    placeName: str = Form(..., max_length=100),
+    address: str = Form(..., max_length=200),
+    needs: str = Form(..., max_length=120),
+    facilities: str = Form(..., max_length=200),
+    note: str = Form('', max_length=400),
+    photos: list[UploadFile] = File(default=[]),
+) -> dict[str, Any]:
+    """공공데이터에 없는 무장애 정보를 사진과 함께 접수한다."""
+    await _enforce_limit(
+        request,
+        _report_times,
+        REPORT_LIMIT_WINDOW_SECONDS,
+        REPORT_LIMIT_REQUESTS,
+        '짧은 시간에 제보가 많았어요. 한 시간 뒤에 다시 보낼 수 있어요.',
+    )
+
+    payloads: list[tuple[str, bytes]] = []
+    for upload in photos[:4]:
+        blob = await upload.read()
+        if blob:
+            payloads.append((upload.filename or '', blob))
+        await upload.close()
+
+    try:
+        record = build_report(
+            place_name=placeName,
+            address=address,
+            needs=needs,
+            facilities=facilities,
+            note=note,
+            photos=payloads,
+        )
+    except ReportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    try:
+        saved = await asyncio.wait_for(asyncio.to_thread(save_report, record), timeout=40)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail='제보 저장이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.') from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 제보를 받을 수 없어요. 잠시 후 다시 시도해 주세요.') from exc
+
+    return {
+        'data': {
+            'receiptNo': saved['receiptNo'],
+            'status': saved['status'],
+            'photosSubmitted': saved['photosSubmitted'],
+            'photosStored': saved['photosStored'],
+        },
+        'meta': {
+            'message': '제보를 받았어요. 확인 후 지도에 반영해요.',
+            'receivedAt': datetime.now(timezone.utc).isoformat(),
+        },
+    }
+
+
+@app.get('/api/v1/reports/{receipt_no}')
+async def read_report(
+    request: Request,
+    receipt_no: str,
+) -> dict[str, Any]:
+    """접수 번호로 검수 상태를 조회한다."""
+    await _enforce_rate_limit(request)
+    key = receipt_no.strip().upper()
+    if not re.fullmatch(r'CR-\d{6}-[0-9A-F]{6}', key):
+        raise HTTPException(status_code=422, detail='접수 번호 형식이 올바르지 않아요.')
+
+    found = await asyncio.to_thread(find_report, key)
+    if not found:
+        raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
+    return {'data': found}

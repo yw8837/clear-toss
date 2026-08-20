@@ -1,4 +1,11 @@
-import type { RecommendationResponse, TripRequest, TripResult } from "../types";
+import type {
+  Coverage,
+  RecommendationResponse,
+  ReportDraft,
+  ReportReceipt,
+  TripRequest,
+  TripResult,
+} from "../types";
 
 const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
 const apiBaseUrl = rawApiBaseUrl.replace(/\/$/, "");
@@ -75,6 +82,14 @@ const demoData: TripResult = {
   ],
 };
 
+function coverageOf(data: TripResult): Coverage {
+  const places = data.추천_관광지 ?? [];
+  if (places.length >= 2) return "ok";
+  if (places.length === 1) return "partial";
+  if (data.교통거점?.length || data.장애인콜택시?.length) return "empty";
+  return "not_found";
+}
+
 function withDemoMeta(data: TripResult): RecommendationResponse {
   return {
     data,
@@ -82,6 +97,8 @@ function withDemoMeta(data: TripResult): RecommendationResponse {
       mode: "demo",
       updatedAt: new Date().toISOString(),
       source: "로컬 미리보기",
+      coverage: coverageOf(data),
+      placeCount: data.추천_관광지?.length ?? 0,
     },
   };
 }
@@ -129,10 +146,80 @@ export async function recommendTrip(
     ) {
       throw new Error("추천 데이터 형식이 올바르지 않아요.");
     }
-    return payload as RecommendationResponse;
+    const result = payload as RecommendationResponse;
+    if (!result.meta.coverage) {
+      result.meta.coverage = coverageOf(result.data);
+      result.meta.placeCount = result.data.추천_관광지?.length ?? 0;
+    }
+    return result;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+export const REPORT_PHOTO_LIMIT = 3;
+export const REPORT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** 공공데이터에 없는 무장애 정보를 사진과 함께 제보한다. */
+export async function submitReport(
+  draft: ReportDraft,
+  photos: File[],
+): Promise<ReportReceipt> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl) {
+    // 로컬 미리보기에서는 서버 없이 접수 화면만 확인한다.
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+    const stamp = new Date()
+      .toISOString()
+      .slice(2, 10)
+      .replace(/-/g, "");
+    return {
+      receiptNo: `CR-${stamp}-DEMO01`,
+      status: "pending",
+      photosSubmitted: photos.length,
+      photosStored: 0,
+    };
+  }
+
+  const form = new FormData();
+  form.set("placeName", draft.placeName.trim());
+  form.set("address", draft.address.trim());
+  form.set("needs", draft.needs.join(","));
+  form.set("facilities", draft.facilities.join(","));
+  form.set("note", draft.note.trim());
+  photos.slice(0, REPORT_PHOTO_LIMIT).forEach((photo) => {
+    form.append("photos", photo, photo.name);
+  });
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 45000);
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/v1/reports`, {
+      method: "POST",
+      body: form,
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail =
+        payload && typeof payload.detail === "string"
+          ? payload.detail
+          : "지금은 제보를 보낼 수 없어요. 잠시 후 다시 시도해 주세요.";
+      throw new Error(detail);
+    }
+    if (!payload?.data?.receiptNo) {
+      throw new Error("접수 결과를 확인하지 못했어요.");
+    }
+    return payload.data as ReportReceipt;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("제보 전송이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
     }
     throw error;
   } finally {

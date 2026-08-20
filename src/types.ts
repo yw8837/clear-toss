@@ -52,9 +52,44 @@ export interface TripResult {
   여행일_날씨?: { 하늘?: string; 최저기온?: string; 최고기온?: string; 강수확률?: string; 주의?: string; 안내?: string };
 }
 
+export type Coverage = 'ok' | 'partial' | 'empty' | 'not_found';
+
 export interface RecommendationResponse {
   data: TripResult;
-  meta: { mode: 'live' | 'demo'; updatedAt: string; source: string };
+  meta: {
+    mode: 'live' | 'demo';
+    updatedAt: string;
+    source: string;
+    coverage?: Coverage;
+    placeCount?: number;
+  };
+}
+
+export const FACILITY_OPTIONS = [
+  '경사로',
+  '엘리베이터',
+  '장애인 화장실',
+  '장애인 주차',
+  '수유실',
+  '기저귀교환대',
+  '점자블록',
+  '휠체어 대여',
+] as const;
+export type Facility = (typeof FACILITY_OPTIONS)[number];
+
+export interface ReportDraft {
+  placeName: string;
+  address: string;
+  needs: Need[];
+  facilities: Facility[];
+  note: string;
+}
+
+export interface ReportReceipt {
+  receiptNo: string;
+  status: 'pending' | 'approved' | 'rejected';
+  photosSubmitted: number;
+  photosStored: number;
 }
 
 export interface SavedRoute {
