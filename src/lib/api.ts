@@ -107,7 +107,7 @@ export async function recommendTrip(
   if (request.date) params.set("date", request.date.replace(/-/g, ""));
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  const timeout = window.setTimeout(() => controller.abort(), 35000);
   try {
     const response = await fetch(
       `${apiBaseUrl}/api/v1/trips/recommend?${params.toString()}`,
