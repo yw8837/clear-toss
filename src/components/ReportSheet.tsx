@@ -138,16 +138,16 @@ export default function ReportSheet({
             <p className="kicker">REPORT RECEIVED</p>
             <h2 id="report-heading">제보를 받았어요</h2>
             <p>
-              보내주신 정보는 확인 절차를 거쳐 반영해요. 확인에는 보통 영업일
-              기준 3일에서 7일이 걸려요.
+              보내주신 정보는 저희가 확인한 뒤 반영해요. 보통 3일에서 7일
+              걸려요.
             </p>
             <div className="receipt-box">
               <span>접수 번호</span>
               <b>{receipt.receiptNo}</b>
             </div>
             <p className="hint">
-              사진 {receipt.photosSubmitted}장을 함께 받았어요. 접수 번호는
-              문의할 때 알려주시면 빠르게 확인할 수 있어요.
+              사진 {receipt.photosSubmitted}장도 같이 받았어요. 문의하실 때 접수
+              번호를 알려주세요.
             </p>
             <button type="button" className="main-cta" onClick={onClose}>
               확인 <span aria-hidden="true">→</span>
@@ -157,13 +157,13 @@ export default function ReportSheet({
           <form onSubmit={send}>
             <p className="kicker">REPORT</p>
             <h2 id="report-heading">
-              직접 확인한 정보를
+              직접 보신 걸
               <br />
               알려주세요
             </h2>
             <p className="sheet-lead">
-              경사로, 엘리베이터, 수유실처럼 직접 보신 시설을 사진과 함께
-              보내주시면 확인 후 지도에 반영해요.
+              경사로나 엘리베이터를 직접 보셨다면 사진으로 보내주세요.
+              확인하고 반영할게요.
             </p>
 
             <label className="field">
@@ -186,7 +186,7 @@ export default function ReportSheet({
             </label>
 
             <fieldset className="chip-field">
-              <legend>어떤 분에게 도움이 되나요?</legend>
+              <legend>누구에게 도움이 되나요?</legend>
               <div className="chip-row">
                 {NEEDS_OPTIONS.map((need) => (
                   <button
@@ -203,7 +203,7 @@ export default function ReportSheet({
             </fieldset>
 
             <fieldset className="chip-field">
-              <legend>직접 확인한 시설</legend>
+              <legend>직접 보신 시설</legend>
               <div className="chip-row">
                 {FACILITY_OPTIONS.map((facility) => (
                   <button
@@ -256,13 +256,13 @@ export default function ReportSheet({
                 </ul>
               )}
               <p className="hint">
-                사람의 얼굴이나 차량 번호가 나오지 않게 찍어 주세요. 시설이 잘
-                보이는 사진이 확인에 가장 도움이 돼요.
+                얼굴이나 차 번호는 안 나오게 찍어 주세요. 시설이 잘 보이면
+                좋아요.
               </p>
             </div>
 
             <label className="field">
-              더 알려주실 내용 (선택)
+              더 하실 말씀 (선택)
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
@@ -283,8 +283,7 @@ export default function ReportSheet({
               <span aria-hidden="true">→</span>
             </button>
             <p className="hint center">
-              로그인이나 연락처 없이 보낼 수 있어요. 확인 전까지는 다른 분에게
-              보이지 않아요.
+              로그인 안 해도 돼요. 확인 전까지는 다른 사람에게 안 보여요.
             </p>
           </form>
         )}

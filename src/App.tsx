@@ -27,14 +27,14 @@ const initial = loadProfile();
 
 const convenience: Record<Need, string[]> = {
   휠체어: ["계단 없는 출입", "엘리베이터", "장애인 화장실"],
-  영유아: ["유아차 이동", "수유실", "기저귀교환대"],
+  영유아: ["유모차 이동", "수유실", "기저귀교환대"],
   임산부: ["휴식 공간", "가까운 화장실", "엘리베이터"],
   고령: ["계단 없는 출입", "휴식 공간", "가까운 교통"],
 };
 
 const needSummary: Record<Need, string> = {
   휠체어: "휠체어로 이동해요",
-  영유아: "유아차와 함께 가요",
+  영유아: "유모차와 함께 가요",
   임산부: "임신 중이에요",
   고령: "어르신과 함께 가요",
 };
@@ -324,11 +324,11 @@ export default function App() {
               <em>갈 수 있는지</em> 먼저 확인해요.
             </h1>
             <p>
-              휠체어를 타거나, 유아차를 끌거나, 어르신과 함께 이동하는 분을 위한
-              여행 도우미예요.
+              휠체어를 타거나 유모차를 끌거나, 어르신과 함께 다니는 분들을
+              위해 만들었어요.
             </p>
             <button type="button" className="main-cta" onClick={startCheck}>
-              목적지 방문 전 확인하기 <span aria-hidden="true">→</span>
+              가기 전에 알아보기 <span aria-hidden="true">→</span>
             </button>
           </section>
 
@@ -339,8 +339,7 @@ export default function App() {
               </span>
               <h2>장소 접근성</h2>
               <p>
-                경사로와 엘리베이터, 장애인 화장실과 주차구역이 있는지 항목별로
-                알려줘요.
+                경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.
               </p>
             </article>
             <article>
@@ -349,8 +348,7 @@ export default function App() {
               </span>
               <h2>가는 방법</h2>
               <p>
-                그 지역 장애인콜택시 신청 전화와 가까운 역·터미널을 확인할 수
-                있어요.
+                그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.
               </p>
             </article>
             <article>
@@ -359,8 +357,7 @@ export default function App() {
               </span>
               <h2>그날 날씨</h2>
               <p>
-                비나 눈이 오면 이동이 훨씬 어려워요. 날씨를 보고 일정을 조정할
-                수 있어요.
+                비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.
               </p>
             </article>
             <article>
@@ -369,8 +366,7 @@ export default function App() {
               </span>
               <h2>직접 제보</h2>
               <p>
-                우리 동네 정보가 없거나 실제와 다르면 사진과 함께 알려줄 수
-                있어요.
+                정보가 없거나 실제와 다르면 사진 찍어 보내주세요.
               </p>
             </article>
           </section>
@@ -378,9 +374,9 @@ export default function App() {
           <section className="principle-strip">
             <span>01</span>
             <p>
-              <b>확인된 정보만 보여드려요.</b>
+              <b>확인된 것만 보여줘요.</b>
               <br />
-              확인되지 않은 항목은 정보 없음으로 표시해요.
+              모르는 건 모른다고 적어요.
             </p>
           </section>
 
@@ -391,10 +387,10 @@ export default function App() {
       {tab === "check" && (
         <>
           <section className="search-panel" aria-labelledby="search-heading">
-            <h1 id="search-heading">목적지 방문 전 확인하기</h1>
+            <h1 id="search-heading">어디 가시나요?</h1>
             <form onSubmit={search}>
               <label className="field">
-                어디에 가시나요?
+                가실 곳
                 <input
                   ref={regionInputRef}
                   value={request.region}
@@ -407,7 +403,7 @@ export default function App() {
               </label>
               <div className="row-fields">
                 <label className="field">
-                  언제 가시나요?
+                  가시는 날
                   <input
                     type="date"
                     min={todayString()}
@@ -418,7 +414,7 @@ export default function App() {
                   />
                 </label>
                 <label className="field">
-                  어디서 출발하나요?
+                  출발하는 곳
                   <input
                     value={request.origin ?? ""}
                     onChange={(event) =>
@@ -443,7 +439,7 @@ export default function App() {
                 </div>
               </div>
               <button className="main-cta" disabled={loading}>
-                {loading ? "공공데이터를 확인하는 중" : "방문 가능한지 확인하기"}
+                {loading ? "찾아보는 중" : "선택한 곳 정보 보기"}
                 <span aria-hidden="true">→</span>
               </button>
             </form>
@@ -452,7 +448,7 @@ export default function App() {
           {loading && (
             <section className="skeleton" aria-live="polite">
               <p>
-                공공데이터를 확인하고 있어요. 최대 30초 정도 걸릴 수 있어요.
+정보를 찾고 있어요. 30초쯤 걸려요.
               </p>
               <div className="skeleton-bar" />
               <div className="skeleton-bar short" />
@@ -483,7 +479,7 @@ export default function App() {
                 <div className="weather-line">
                   <b>방문일 날씨</b>
                   <span>
-                    {trip.여행일_날씨.하늘} · {trip.여행일_날씨.최저기온}–
+                    {trip.여행일_날씨.하늘} · {trip.여행일_날씨.최저기온}~
                     {trip.여행일_날씨.최고기온}℃ · 비{" "}
                     {trip.여행일_날씨.강수확률}%
                   </span>
@@ -564,7 +560,7 @@ export default function App() {
                     {trip.장애인콜택시[0].예약전화 ?? "신청 전화 정보 없음"}
                   </p>
                   <p className="support-hint">
-                    지역마다 신청 방법과 운영 시간이 달라요. 미리 확인해 주세요.
+                    지역마다 신청 방법이 달라요. 미리 전화해 보세요.
                   </p>
                 </aside>
               )}
@@ -579,8 +575,8 @@ export default function App() {
               </div>
 
               <p className="disclaimer">
-                시설 정보는 변동될 수 있어요. 방문 전 운영 여부와 필요한
-                편의시설을 다시 확인해 주세요. 실제와 다르면{" "}
+                시설은 바뀌기도 해요. 가시기 전에 전화 한 번 해보세요.
+                실제와 다르면{" "}
                 <button
                   type="button"
                   className="text-link inline"
@@ -620,12 +616,12 @@ export default function App() {
             ))
           ) : (
             <p>
-              저장한 곳이 없어요. 목적지를 확인한 뒤 저장하면 여기에서 다시 볼
-              수 있어요.
+              아직 저장한 곳이 없어요. 마음에 드는 곳을 저장해 두면 여기서 다시
+              볼 수 있어요.
             </p>
           )}
           <button type="button" className="outline-button" onClick={startCheck}>
-            목적지 확인하러 가기
+            가기 전에 알아보기
           </button>
         </section>
       )}
@@ -636,7 +632,7 @@ export default function App() {
         {(
           [
             ["home", "홈"],
-            ["check", "확인하기"],
+            ["check", "알아보기"],
             ["saved", "저장"],
             ["info", "정보"],
           ] as const
@@ -679,11 +675,11 @@ export default function App() {
             </button>
             <p className="kicker">MY ACCESSIBILITY</p>
             <h2 id="profile-heading">
-              어떤 편의가
+              어떤 도움이
               <br />
               필요하세요?
             </h2>
-            <p>진단명 대신 필요한 편의를 골라요. 언제든 바꿀 수 있어요.</p>
+            <p>필요한 것만 고르세요. 나중에 바꿔도 돼요.</p>
             <div className="need-options">
               {NEEDS_OPTIONS.map((need) => (
                 <button
@@ -703,7 +699,7 @@ export default function App() {
               className="main-cta"
               onClick={() => setProfileOpen(false)}
             >
-              이 조건으로 확인하기 <span aria-hidden="true">→</span>
+              이 조건으로 보기 <span aria-hidden="true">→</span>
             </button>
           </section>
         </div>
