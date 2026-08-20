@@ -1,17 +1,27 @@
-const apiBaseUrl = (process.env.VITE_API_BASE_URL ?? "").trim();
-const demoAllowed = process.env.VITE_ALLOW_DEMO === "true";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-if (demoAllowed) {
-  console.warn(
-    "Release environment check: demo build explicitly enabled. Do not upload this artifact.",
+function readEnvFile(path) {
+  if (!existsSync(path)) return {};
+  return Object.fromEntries(
+    readFileSync(path, "utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#") && line.includes("="))
+      .map((line) => {
+        const index = line.indexOf("=");
+        return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+      }),
   );
-  process.exit(0);
 }
 
-if (!apiBaseUrl) {
-  console.error(
-    "Release build blocked: VITE_API_BASE_URL must be a deployed HTTPS API URL.",
-  );
+const localEnv = readEnvFile(resolve(".env.local"));
+const apiBaseUrl = (process.env.VITE_API_BASE_URL ?? localEnv.VITE_API_BASE_URL ?? "").trim();
+const demoValue = process.env.VITE_ALLOW_DEMO ?? localEnv.VITE_ALLOW_DEMO ?? "false";
+const demoAllowed = demoValue === "true";
+
+if (demoAllowed) {
+  console.error("Release build blocked: VITE_ALLOW_DEMO must be false.");
   process.exit(1);
 }
 
@@ -19,7 +29,7 @@ let parsed;
 try {
   parsed = new URL(apiBaseUrl);
 } catch {
-  console.error("Release build blocked: VITE_API_BASE_URL is not a valid URL.");
+  console.error("Release build blocked: VITE_API_BASE_URL must be a deployed HTTPS API URL.");
   process.exit(1);
 }
 
@@ -29,12 +39,8 @@ if (parsed.protocol !== "https:") {
 }
 
 if (["localhost", "127.0.0.1", "::1"].includes(parsed.hostname)) {
-  console.error(
-    "Release build blocked: VITE_API_BASE_URL cannot point to localhost.",
-  );
+  console.error("Release build blocked: VITE_API_BASE_URL cannot point to localhost.");
   process.exit(1);
 }
 
-console.log(
-  `Release environment check: HTTPS API configured (${parsed.origin}).`,
-);
+console.log(`Release environment check: HTTPS API configured (${parsed.origin}).`);
