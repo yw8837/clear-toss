@@ -1,26 +1,87 @@
-import type { Need, SavedRoute } from '../types';
+import {
+  NEEDS_OPTIONS,
+  type Need,
+  type SavedRoute,
+  type TripRequest,
+} from "../types";
 
-const PROFILE_KEY = 'clearroute.profile.v1';
-const SAVED_KEY = 'clearroute.saved-routes.v1';
+const PROFILE_KEY = "clearroute.profile.v1";
+const SAVED_KEY = "clearroute.saved-routes.v1";
 
 export interface LocalProfile {
   need: Need;
   region: string;
 }
 
+const DEFAULT_PROFILE: LocalProfile = { need: "휠체어", region: "서울" };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isNeed(value: unknown): value is Need {
+  return typeof value === "string" && NEEDS_OPTIONS.includes(value as Need);
+}
+
+function isTripRequest(value: unknown): value is TripRequest {
+  return (
+    isRecord(value) &&
+    typeof value.region === "string" &&
+    value.region.length <= 80 &&
+    isNeed(value.needs) &&
+    (value.origin === undefined ||
+      (typeof value.origin === "string" && value.origin.length <= 120)) &&
+    (value.date === undefined ||
+      (typeof value.date === "string" && /^\d{8}$|^$/.test(value.date)))
+  );
+}
+
+function isSavedRoute(value: unknown): value is SavedRoute {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    value.id.length <= 100 &&
+    typeof value.createdAt === "string" &&
+    isTripRequest(value.request) &&
+    isRecord(value.result) &&
+    typeof value.result.지역 === "string" &&
+    Array.isArray(value.result.추천_관광지) &&
+    value.result.추천_관광지.length <= 20 &&
+    value.result.추천_관광지.every(
+      (place) =>
+        isRecord(place) &&
+        typeof place.이름 === "string" &&
+        place.이름.length <= 200,
+    )
+  );
+}
+
 export function loadProfile(): LocalProfile {
   try {
     const value = window.localStorage.getItem(PROFILE_KEY);
-    if (!value) return { need: '휠체어', region: '서울' };
-    return JSON.parse(value) as LocalProfile;
+    if (!value) return DEFAULT_PROFILE;
+    const parsed: unknown = JSON.parse(value);
+    return isRecord(parsed) &&
+      isNeed(parsed.need) &&
+      typeof parsed.region === "string" &&
+      parsed.region.length <= 80
+      ? { need: parsed.need, region: parsed.region }
+      : DEFAULT_PROFILE;
   } catch {
-    return { need: '휠체어', region: '서울' };
+    return DEFAULT_PROFILE;
   }
 }
 
 export function saveProfile(profile: LocalProfile) {
   try {
-    window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    if (!isNeed(profile.need) || typeof profile.region !== "string") return;
+    window.localStorage.setItem(
+      PROFILE_KEY,
+      JSON.stringify({
+        need: profile.need,
+        region: profile.region.trim().slice(0, 80),
+      }),
+    );
   } catch {
     // 저장 공간을 사용할 수 없더라도 검색 기능은 계속 제공한다.
   }
@@ -29,7 +90,11 @@ export function saveProfile(profile: LocalProfile) {
 export function loadSavedRoutes(): SavedRoute[] {
   try {
     const value = window.localStorage.getItem(SAVED_KEY);
-    return value ? (JSON.parse(value) as SavedRoute[]) : [];
+    if (!value) return [];
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter(isSavedRoute).slice(0, 20)
+      : [];
   } catch {
     return [];
   }
@@ -37,7 +102,10 @@ export function loadSavedRoutes(): SavedRoute[] {
 
 export function saveSavedRoutes(routes: SavedRoute[]) {
   try {
-    window.localStorage.setItem(SAVED_KEY, JSON.stringify(routes));
+    window.localStorage.setItem(
+      SAVED_KEY,
+      JSON.stringify(routes.filter(isSavedRoute).slice(0, 20)),
+    );
   } catch {
     // 저장 실패는 화면의 검색 결과를 막지 않는다.
   }

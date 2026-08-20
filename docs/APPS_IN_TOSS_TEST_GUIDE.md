@@ -20,12 +20,12 @@ export default defineConfig({
   brand: {
     displayName: '클리어루트',
     primaryColor: '#247CFF',
-    icon: 'https://콘솔에-업로드한-아이콘의-공개-URL',
+    icon: 'https://clearroute.web.tossmini.com/clearroute-icon-600.png',
   },
 });
 ```
 
-> `icon`을 빈 값으로 둔 번들은 토스앱에서 "잠시 문제가 생겼어요" 오류가 날 수 있습니다. 콘솔 로고 URL을 채운 뒤 다시 빌드하세요.
+> 현재 번들은 `public/clearroute-icon-600.png`를 배포 호스트에서 제공하도록 설정했습니다. 콘솔에서 별도 아이콘 URL을 발급하거나 실제 appName이 다르면 `apps-in-toss.config.ts`의 값을 그 URL로 바꾼 뒤 다시 빌드하세요.
 
 실제 API를 붙일 때는 `backend/.env`의 `CORS_ALLOW_ORIGINS`에 아래 두 도메인을 모두 넣습니다. SDK 3.x 기준입니다.
 
@@ -42,6 +42,7 @@ PowerShell에서 프로젝트 폴더를 열고 다음을 실행합니다.
 ```powershell
 cd "C:\Users\최용우\Desktop\Toss\클리어루트"
 npm install
+npm run typecheck
 npm run lint
 npm run build
 Get-Item .\clearroute.ait

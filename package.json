@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && ait build",
+    "typecheck": "tsc -b",
+    "verify:release-env": "node scripts/verify-release-env.mjs",
+    "build": "npm run typecheck && npm run verify:release-env && vite build && ait build",
     "lint": "eslint .",
     "format": "prettier --write .",
     "deploy": "ait deploy"

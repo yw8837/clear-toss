@@ -1,16 +1,36 @@
 import { defineConfig } from '@apps-in-toss/web-framework/config';
 
+// SDK 3.0.3의 타입 선언에는 공식 설정 문서의 brand.displayName/icon이 빠져
+// 있지만, CLI는 이 값을 번들 메타데이터에 그대로 직렬화한다.
+type ClearRouteConfig = Parameters<typeof defineConfig>[0] & {
+  brand: {
+    displayName: string;
+    primaryColor: string;
+    icon: string;
+  };
+  web: {
+    host: string;
+    port: number;
+    commands: {
+      dev: string;
+      build: string;
+    };
+  };
+  outdir: string;
+};
+
 /**
  * 출시 전 앱인토스 콘솔에 등록한 appName과 반드시 동일하게 맞추세요.
  * 이 파일만 플랫폼 설정을 보유합니다. 나머지 앱 코드는 표준 React/REST입니다.
  */
-export default defineConfig({
+const config: ClearRouteConfig = {
   appName: 'clearroute',
   brand: {
     displayName: '클리어루트',
     primaryColor: '#247CFF',
-    // 콘솔에 업로드한 앱 아이콘의 공개 URL을 확정한 뒤 입력하세요.
-    icon: '',
+    // clearroute 앱의 배포 호스트에서 제공하는 600x600 로고입니다.
+    // 콘솔에서 별도 아이콘 URL을 발급하면 그 URL로 교체하세요.
+    icon: 'https://clearroute.web.tossmini.com/clearroute-icon-600.png',
   },
   web: {
     host: 'localhost',
@@ -22,4 +42,6 @@ export default defineConfig({
   },
   permissions: [],
   outdir: 'dist',
-});
+};
+
+export default defineConfig(config);
