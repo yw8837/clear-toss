@@ -40,6 +40,11 @@ app.add_middleware(
 )
 
 ALLOWED_NEEDS = frozenset({'휠체어', '영유아', '임산부', '고령'})
+# 화면에서 쓰는 세부 시설 조건. 결과를 지우지 않고 정렬 힌트로만 쓴다.
+ALLOWED_DETAILS = (
+    '경사로', '엘리베이터', '장애인 화장실', '장애인 주차',
+    '수유실', '기저귀교환대', '점자블록', '휠체어 대여',
+)
 REQUIRED_SECRET_NAMES = ('DATA_KEY', 'KAKAO_KEY', 'SOOYU_KEY', 'SUPABASE_PW')
 PLACEHOLDER_SECRET_MARKERS = (
     'replace_with_',
@@ -134,6 +139,7 @@ async def recommend(
     needs: str = Query(..., min_length=1, max_length=30),
     date: str = Query('', pattern=r'^$|^\d{8}$'),
     origin: str = Query('', max_length=120),
+    details: str = Query('', max_length=200),
 ) -> dict[str, Any]:
     await _enforce_rate_limit(request)
     clean_region = region.strip()
@@ -143,6 +149,11 @@ async def recommend(
         raise HTTPException(status_code=422, detail='지역을 입력해 주세요.')
     if clean_needs not in ALLOWED_NEEDS:
         raise HTTPException(status_code=422, detail='지원하지 않는 여행 조건입니다.')
+    # 알 수 없는 값이 와도 요청을 막지 않고 조용히 무시한다.
+    clean_details = [
+        item.strip() for item in details.split(',')
+        if item.strip() in ALLOWED_DETAILS
+    ][:4]
 
     try:
         result = await asyncio.wait_for(
@@ -173,6 +184,7 @@ async def recommend(
             'source': '한국관광공사 무장애 여행정보 및 연결 데이터',
             'coverage': coverage,
             'placeCount': len(places),
+            'details': clean_details,
         },
     }
 

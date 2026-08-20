@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recommendTrip } from "./lib/api";
+import { sortByDetails } from "./lib/detail";
 import { openExternal, shareText } from "./lib/platform";
 import {
   loadProfile,
@@ -11,8 +12,12 @@ import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
 import ReportSheet from "./components/ReportSheet";
 import {
+  DETAIL_OPTIONS,
+  DETAIL_SUGGESTION,
+  NEED_LABEL,
   NEEDS_OPTIONS,
   type Coverage,
+  type DetailOption,
   type Need,
   type RecommendationResponse,
   type SavedRoute,
@@ -25,17 +30,10 @@ type Trust = "verified" | "partial" | "unknown";
 
 const initial = loadProfile();
 
-const convenience: Record<Need, string[]> = {
-  휠체어: ["계단 없는 출입", "엘리베이터", "장애인 화장실"],
-  영유아: ["유모차 이동", "수유실", "기저귀교환대"],
-  임산부: ["휴식 공간", "가까운 화장실", "엘리베이터"],
-  고령: ["계단 없는 출입", "휴식 공간", "가까운 교통"],
-};
-
 const needSummary: Record<Need, string> = {
-  휠체어: "휠체어로 이동해요",
   영유아: "유모차와 함께 가요",
   임산부: "임신 중이에요",
+  휠체어: "휠체어로 이동해요",
   고령: "어르신과 함께 가요",
 };
 
@@ -113,11 +111,12 @@ function AdSlot({ label }: { label: string }) {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
-  const [profileOpen, setProfileOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
     region: initial.region,
     needs: initial.need,
+    details: initial.details,
     origin: "",
     date: "",
   });
@@ -127,15 +126,17 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const profileTriggerRef = useRef<{ element: HTMLButtonElement | null }>({
-    element: null,
-  });
-  const profileDialogRef = useRef<HTMLElement>(null);
   const regionInputRef = useRef<HTMLInputElement>(null);
 
   const trip = response?.data;
   const coverage: Coverage = response?.meta.coverage ?? "ok";
-  const places = trip?.추천_관광지 ?? [];
+  const details = useMemo(() => request.details ?? [], [request.details]);
+  const rows = useMemo(
+    () => sortByDetails(trip?.추천_관광지 ?? [], details),
+    [trip, details],
+  );
+  const places = rows.map((row) => row.place);
+  const matchedCount = rows.filter((row) => row.matched.length > 0).length;
 
   const isSaved = useMemo(
     () =>
@@ -149,70 +150,28 @@ export default function App() {
     [trip, saved, request.needs, request.date],
   );
 
-  function openProfile(event: React.MouseEvent<HTMLButtonElement>) {
-    profileTriggerRef.current.element = event.currentTarget;
-    setProfileOpen(true);
+  /** 조건은 하나만 고른다. 조건을 바꾸면 세부 항목도 그 조건에 맞게 정리한다. */
+  function chooseNeed(need: Need) {
+    setRequest((prev) => ({
+      ...prev,
+      needs: need,
+      details: (prev.details ?? []).filter((item) =>
+        DETAIL_SUGGESTION[need].includes(item),
+      ),
+    }));
   }
 
-  useEffect(() => {
-    if (!profileOpen) return;
-
-    const dialog = profileDialogRef.current;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const fallbackTrigger = profileTriggerRef.current.element;
-    const previousOverflow = document.body.style.overflow;
-    const focusableSelector =
-      'button:not([disabled]), input:not([disabled]), [href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const getFocusable = () =>
-      dialog
-        ? Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
-        : [];
-    const focusFrame = window.requestAnimationFrame(() => {
-      getFocusable()[0]?.focus();
+  function toggleDetail(option: DetailOption) {
+    setRequest((prev) => {
+      const current = prev.details ?? [];
+      return {
+        ...prev,
+        details: current.includes(option)
+          ? current.filter((item) => item !== option)
+          : [...current, option].slice(0, 4),
+      };
     });
-
-    document.body.style.overflow = "hidden";
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setProfileOpen(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-
-      const focusable = getFocusable();
-      if (!focusable.length) {
-        event.preventDefault();
-        dialog?.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      window.requestAnimationFrame(() => {
-        if (previousFocus && document.contains(previousFocus)) {
-          previousFocus.focus();
-        } else {
-          fallbackTrigger?.focus();
-        }
-      });
-    };
-  }, [profileOpen]);
+  }
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
@@ -225,7 +184,11 @@ export default function App() {
     setLoading(true);
     setError("");
     setMessage("");
-    saveProfile({ region: request.region.trim(), need: request.needs });
+    saveProfile({
+      region: request.region.trim(),
+      need: request.needs,
+      details,
+    });
     try {
       setResponse(
         await recommendTrip({ ...request, region: request.region.trim() }),
@@ -265,7 +228,7 @@ export default function App() {
         : "확인된 장소가 아직 없어요.";
       await shareText(
         `${trip.지역} 방문 전 확인`,
-        `${trip.지역} · ${request.needs}\n${lines}`,
+        `${trip.지역} · ${NEED_LABEL[request.needs]}\n${lines}`,
       );
       setMessage("확인한 정보를 공유했어요.");
     } catch {
@@ -293,6 +256,12 @@ export default function App() {
     window.requestAnimationFrame(() => regionInputRef.current?.focus());
   }
 
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
   return (
     <main className="cr-app">
       <header className="topbar">
@@ -305,12 +274,11 @@ export default function App() {
         </div>
         <button
           type="button"
-          className="profile-button"
-          onClick={openProfile}
-          aria-label="필요한 편의·이동 조건 바꾸기"
+          className="need-shortcut"
+          onClick={startCheck}
+          aria-label={`지금 조건은 ${NEED_LABEL[request.needs]}. 조건 고르러 가기`}
         >
-          <span>필요한 조건</span>
-          <b>{request.needs}</b>
+          {NEED_LABEL[request.needs]}
         </button>
       </header>
 
@@ -338,36 +306,28 @@ export default function App() {
                 ♿
               </span>
               <h2>얼마나 편한지</h2>
-              <p>
-                경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.
-              </p>
+              <p>경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.</p>
             </article>
             <article>
               <span className="feature-icon" aria-hidden="true">
                 🚕
               </span>
               <h2>어떻게 갈지</h2>
-              <p>
-                그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.
-              </p>
+              <p>그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.</p>
             </article>
             <article>
               <span className="feature-icon" aria-hidden="true">
                 ☂
               </span>
               <h2>그날 날씨는</h2>
-              <p>
-                비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.
-              </p>
+              <p>비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.</p>
             </article>
             <article>
               <span className="feature-icon" aria-hidden="true">
                 ✎
               </span>
               <h2>같이 채워요</h2>
-              <p>
-                정보가 없거나 실제와 다르면 사진 찍어 보내주세요.
-              </p>
+              <p>정보가 없거나 실제와 다르면 사진 찍어 보내주세요.</p>
             </article>
           </section>
 
@@ -425,19 +385,80 @@ export default function App() {
                   />
                 </label>
               </div>
-              <div className="profile-summary">
-                <span>필요한 편의·이동 조건</span>
-                <div>
-                  <i>{needSummary[request.needs]}</i>
+
+              <fieldset className="filter-block">
+                <legend>누구와 가시나요?</legend>
+                <div className="chip-row" role="radiogroup" aria-label="여행 조건">
+                  {NEEDS_OPTIONS.map((need) => (
+                    <button
+                      key={need}
+                      type="button"
+                      role="radio"
+                      aria-checked={request.needs === need}
+                      className={
+                        request.needs === need ? "chip chosen" : "chip"
+                      }
+                      onClick={() => chooseNeed(need)}
+                    >
+                      {NEED_LABEL[need]}
+                    </button>
+                  ))}
+                </div>
+                <p className="filter-hint">{needSummary[request.needs]}</p>
+              </fieldset>
+
+              <fieldset className="filter-block">
+                <legend className="filter-legend-row">
+                  <span>꼭 필요한 시설</span>
                   <button
                     type="button"
-                    onClick={openProfile}
-                    aria-label="필요한 편의·이동 조건 바꾸기"
+                    className="text-link inline"
+                    onClick={() => setDetailOpen((open) => !open)}
+                    aria-expanded={detailOpen}
                   >
-                    바꾸기
+                    {detailOpen ? "접기" : "직접 고르기"}
                   </button>
-                </div>
-              </div>
+                </legend>
+                {detailOpen ? (
+                  <>
+                    <div className="chip-row">
+                      {DETAIL_OPTIONS.map((option) => {
+                        const chosen = details.includes(option);
+                        const suggested =
+                          DETAIL_SUGGESTION[request.needs].includes(option);
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            aria-pressed={chosen}
+                            className={[
+                              "chip",
+                              chosen ? "chosen" : "",
+                              suggested ? "suggested" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            onClick={() => toggleDetail(option)}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="filter-hint">
+                      고른 시설이 있는 곳을 위쪽에 보여줘요. 다 맞는 곳이 없어도
+                      결과는 그대로 나와요. 최대 4개까지 고를 수 있어요.
+                    </p>
+                  </>
+                ) : (
+                  <p className="filter-hint">
+                    {details.length
+                      ? `${details.join(" · ")} 순으로 먼저 보여줘요.`
+                      : "고르지 않으면 조건에 맞는 곳을 가까운 순서로 보여줘요."}
+                  </p>
+                )}
+              </fieldset>
+
               <button className="main-cta" disabled={loading}>
                 {loading ? "찾아보는 중" : "선택한 곳 정보 보기"}
                 <span aria-hidden="true">→</span>
@@ -447,9 +468,7 @@ export default function App() {
 
           {loading && (
             <section className="skeleton" aria-live="polite">
-              <p>
-정보를 찾고 있어요. 30초쯤 걸려요.
-              </p>
+              <p>정보를 찾고 있어요. 30초쯤 걸려요.</p>
               <div className="skeleton-bar" />
               <div className="skeleton-bar short" />
             </section>
@@ -475,6 +494,14 @@ export default function App() {
                 </div>
               </div>
 
+              {details.length > 0 && places.length > 0 && (
+                <p className="detail-summary">
+                  {matchedCount > 0
+                    ? `고른 시설이 확인된 곳 ${matchedCount}곳을 위에 두었어요.`
+                    : "고른 시설이 확인된 곳은 아직 없어요. 가까운 순서로 보여드려요."}
+                </p>
+              )}
+
               {trip.여행일_날씨?.하늘 ? (
                 <div className="weather-line">
                   <b>방문일 날씨</b>
@@ -498,9 +525,9 @@ export default function App() {
                 onRetry={() => regionInputRef.current?.focus()}
               />
 
-              {places.length > 0 && (
+              {rows.length > 0 && (
                 <ol className="place-list">
-                  {places.slice(0, 6).map((place, index) => {
+                  {rows.slice(0, 6).map(({ place, matched }, index) => {
                     const trust = trustOf(place.안심포인트, place.검증항목수);
                     return (
                       <li key={`${place.이름}-${index}`}>
@@ -513,6 +540,19 @@ export default function App() {
                             state={trust}
                             count={place.안심포인트?.length}
                           />
+                          {details.length > 0 && (
+                            <p
+                              className={
+                                matched.length
+                                  ? "detail-match"
+                                  : "detail-match none"
+                              }
+                            >
+                              {matched.length
+                                ? `고른 시설 ${matched.length}/${details.length} 확인 · ${matched.join(", ")}`
+                                : `고른 시설 0/${details.length} · 방문 전 전화로 확인해 주세요`}
+                            </p>
+                          )}
                           <div className="facts">
                             {place.안심포인트?.length ? (
                               place.안심포인트
@@ -531,12 +571,14 @@ export default function App() {
                           </p>
                           {place.목적지상태 === "not_verified" && (
                             <p className="destination-status warning">
-                              이 장소의 공공 접근성 상세은 아직 없어요. 방문 전 전화로 확인해 주세요.
+                              이 장소의 공공 접근성 정보는 아직 없어요. 방문 전
+                              전화로 확인해 주세요.
                             </p>
                           )}
                           {place.목적지상태 === "needs_check" && (
                             <p className="destination-status caution">
-                              이 장소는 찾았지만 선택한 조건에 맞는 시설 정보가 충분하지 않아요.
+                              이 장소는 찾았지만 선택한 조건에 맞는 시설 정보가
+                              충분하지 않아요.
                             </p>
                           )}
                           <p className="source-info">
@@ -585,8 +627,8 @@ export default function App() {
               </div>
 
               <p className="disclaimer">
-                시설은 바뀌기도 해요. 가시기 전에 전화 한 번 해보세요.
-                실제와 다르면{" "}
+                시설은 바뀌기도 해요. 가시기 전에 전화 한 번 해보세요. 실제와
+                다르면{" "}
                 <button
                   type="button"
                   className="text-link inline"
@@ -616,7 +658,7 @@ export default function App() {
                 onClick={() => chooseSaved(item)}
               >
                 <b>
-                  {item.result.지역} · {item.request.needs}
+                  {item.result.지역} · {NEED_LABEL[item.request.needs]}
                 </b>
                 <span>
                   {item.result.추천_관광지?.length ?? 0}곳 다시 보기{" "}
@@ -658,62 +700,6 @@ export default function App() {
           </button>
         ))}
       </nav>
-
-      {profileOpen && (
-        <div
-          className="sheet-backdrop"
-          role="presentation"
-          onClick={() => setProfileOpen(false)}
-        >
-          <section
-            className="profile-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-heading"
-            tabIndex={-1}
-            ref={profileDialogRef}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="sheet-handle" />
-            <button
-              type="button"
-              className="sheet-close"
-              onClick={() => setProfileOpen(false)}
-              aria-label="조건 바꾸기 닫기"
-            >
-              닫기
-            </button>
-            <p className="kicker">MY ACCESSIBILITY</p>
-            <h2 id="profile-heading">
-              어떤 도움이
-              <br />
-              필요하세요?
-            </h2>
-            <p>필요한 것만 고르세요. 나중에 바꿔도 돼요.</p>
-            <div className="need-options">
-              {NEEDS_OPTIONS.map((need) => (
-                <button
-                  key={need}
-                  className={request.needs === need ? "chosen" : ""}
-                  type="button"
-                  aria-pressed={request.needs === need}
-                  onClick={() => setRequest({ ...request, needs: need })}
-                >
-                  {need}
-                  <span>{convenience[need][0]}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="main-cta"
-              onClick={() => setProfileOpen(false)}
-            >
-              이 조건으로 보기 <span aria-hidden="true">→</span>
-            </button>
-          </section>
-        </div>
-      )}
 
       {reportOpen && (
         <ReportSheet

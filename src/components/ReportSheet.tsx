@@ -6,6 +6,7 @@ import {
 } from "../lib/api";
 import {
   FACILITY_OPTIONS,
+  NEED_LABEL,
   NEEDS_OPTIONS,
   type Facility,
   type Need,
@@ -196,7 +197,7 @@ export default function ReportSheet({
                     aria-pressed={needs.includes(need)}
                     onClick={() => toggle(needs, need, setNeeds)}
                   >
-                    {need}
+                    {NEED_LABEL[need]}
                   </button>
                 ))}
               </div>

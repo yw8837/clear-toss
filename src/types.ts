@@ -1,9 +1,51 @@
-export const NEEDS_OPTIONS = ['휠체어', '영유아', '임산부', '고령'] as const;
+export const NEEDS_OPTIONS = ['영유아', '임산부', '휠체어', '고령'] as const;
 export type Need = (typeof NEEDS_OPTIONS)[number];
+
+/** 화면에 보여줄 조건 이름. 서버로 보내는 값은 NEEDS_OPTIONS를 그대로 쓴다. */
+export const NEED_LABEL: Record<Need, string> = {
+  영유아: '영유아',
+  임산부: '임산부',
+  휠체어: '휠체어',
+  고령: '고령자',
+};
+
+/** 세부 조건. 결과를 지우지 않고 우선순위를 올리는 정렬 기준으로 쓴다. */
+export const DETAIL_OPTIONS = [
+  '경사로',
+  '엘리베이터',
+  '장애인 화장실',
+  '장애인 주차',
+  '수유실',
+  '기저귀교환대',
+  '점자블록',
+  '휠체어 대여',
+] as const;
+export type DetailOption = (typeof DETAIL_OPTIONS)[number];
+
+/** 조건별로 기본 제안하는 세부 항목. */
+export const DETAIL_SUGGESTION: Record<Need, DetailOption[]> = {
+  영유아: ['수유실', '기저귀교환대', '엘리베이터'],
+  임산부: ['엘리베이터', '장애인 화장실', '경사로'],
+  휠체어: ['경사로', '엘리베이터', '장애인 화장실', '장애인 주차'],
+  고령: ['엘리베이터', '경사로', '장애인 화장실'],
+};
+
+/** 세부 항목이 실제 접근성 배지에 나타나는 표현. */
+export const DETAIL_KEYWORDS: Record<DetailOption, string[]> = {
+  경사로: ['경사로', '턱이 없', '무장애', '주출입구'],
+  엘리베이터: ['엘리베이터', '승강기'],
+  '장애인 화장실': ['장애인 화장실', '화장실'],
+  '장애인 주차': ['장애인 주차', '주차'],
+  수유실: ['수유실', '수유'],
+  기저귀교환대: ['기저귀', '유아 휴게실', '유아용 의자'],
+  점자블록: ['점자블록', '점자'],
+  '휠체어 대여': ['휠체어: 대여', '휠체어 대여'],
+};
 
 export interface TripRequest {
   region: string;
   needs: Need;
+  details?: DetailOption[];
   origin?: string;
   date?: string;
 }
@@ -67,17 +109,8 @@ export interface RecommendationResponse {
   };
 }
 
-export const FACILITY_OPTIONS = [
-  '경사로',
-  '엘리베이터',
-  '장애인 화장실',
-  '장애인 주차',
-  '수유실',
-  '기저귀교환대',
-  '점자블록',
-  '휠체어 대여',
-] as const;
-export type Facility = (typeof FACILITY_OPTIONS)[number];
+export const FACILITY_OPTIONS = DETAIL_OPTIONS;
+export type Facility = DetailOption;
 
 export interface ReportDraft {
   placeName: string;

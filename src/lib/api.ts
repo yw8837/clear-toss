@@ -121,6 +121,9 @@ export async function recommendTrip(
     region: request.region,
     needs: request.needs,
   });
+  // 세부 조건은 서버 결과를 좁히지 않고 화면 정렬에만 쓰지만,
+  // 나중에 서버가 참고할 수 있도록 함께 전달한다.
+  if (request.details?.length) params.set("details", request.details.join(","));
   if (request.origin) params.set("origin", request.origin);
   if (request.date) params.set("date", request.date.replace(/-/g, ""));
 
