@@ -84,6 +84,7 @@ const demoData: TripResult = {
 
 function coverageOf(data: TripResult): Coverage {
   const places = data.추천_관광지 ?? [];
+  if (places[0]?.목적지상태 === "not_verified") return "empty";
   if (places.length >= 2) return "ok";
   if (places.length === 1) return "partial";
   if (data.교통거점?.length || data.장애인콜택시?.length) return "empty";

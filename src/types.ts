@@ -17,6 +17,8 @@ export interface Place {
   접근성?: string[];
   검증항목수?: number;
   검증?: string;
+  /** 입력한 특정 목적지와 공공 접근성 상세의 일치·검증 상태 */
+  목적지상태?: 'verified' | 'needs_check' | 'not_verified';
   허브_km?: number;
   허브_분?: number;
   좌표?: { x?: string; y?: string };

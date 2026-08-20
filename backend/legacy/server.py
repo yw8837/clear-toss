@@ -2,7 +2,7 @@
 """클리어루트(ClearRoute) MCP 서버 — 장벽 없는 100% 안심 코스
 무장애 여행정보 + 카카오맵 공공데이터를 활용해, 접근성이 검증된 여행 코스를 추천한다.
 AbleLabs · 카카오 PlayMCP (AGENTIC PLAYER 10)"""
-import os, random
+import os, random, re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 from mcp.server.fastmcp import FastMCP
@@ -261,9 +261,144 @@ def _build_card(r: dict) -> str:
     L.append("\n— 모두 공공데이터로 접근성이 검증된 '100% 안심' 코스입니다.")
     return "\n".join(L)
 
+def _norm_place_name(value: str) -> str:
+    return re.sub(r"[^0-9가-힣a-z]", "", (value or "").lower())
+
+
+def _place_from_accessibility(item: dict, acc: dict, needs: str, *, exact: bool = False) -> tuple[dict, bool]:
+    """관광공사 콘텐츠와 접근성 상세를 앱 카드 형식으로 바꾼다."""
+    ok, score = _verify_for(acc, needs)
+    badges = _summarize_access(acc)
+    keywords = {
+        "영유아": ["수유실", "유아"],
+        "휠체어": ["휠체어", "장애인 화장실", "엘리베이터", "장애인 주차"],
+        "임산부": ["장애인 화장실", "엘리베이터", "무장애", "대중교통"],
+        "고령": ["엘리베이터", "장애인 화장실", "무장애", "휠체어", "대중교통"],
+    }.get(needs, [])
+    points = [badge for badge in badges if any(word in badge for word in keywords)] if keywords else []
+    place = {
+        "이름": item.get("title") or "이름 없는 장소",
+        "주소": item.get("addr"),
+        "좌표": {"x": item.get("mapx"), "y": item.get("mapy")},
+        "사진": item.get("image"),
+        "전화": item.get("tel"),
+        "거리_m": item.get("dist"),
+        "안심포인트": (points or badges)[:3],
+        "접근성": badges,
+        "검증항목수": score,
+        "검증": "한국관광공사 무장애 여행정보" + (" · 입력 장소 일치" if exact else ""),
+        "목적지상태": "verified" if ok else "needs_check",
+    }
+    return place, ok
+
+
+def _recommend_destination(destination: str, needs: str, date: str, origin: str) -> dict:
+    """특정 장소명을 입력했을 때 그 장소의 무장애 상세를 먼저 확인한다."""
+    target_hits = apis.kakao_search(destination, 1)
+    if not target_hits:
+        msg = f"'{destination}' 위치를 찾지 못했어요. 장소명과 지역을 함께 적어 다시 찾아보세요."
+        return {"지역": destination, "요청_니즈": needs or "전체", "안내": msg,
+                "추천_관광지": [], "추천_음식점": [], "추천_숙박": [], "표시카드": msg}
+    target = target_hits[0]
+    candidates, total = apis.search_by_keyword(destination, rows=10)
+    candidates = [candidate for candidate in candidates if candidate.get("id")]
+    query_key = _norm_place_name(destination)
+
+    def rank(candidate: dict) -> tuple[int, int]:
+        title_key = _norm_place_name(candidate.get("title", ""))
+        name_score = 2 if title_key == query_key else 1 if (query_key in title_key or title_key in query_key) else 0
+        try:
+            distance = _haversine_m(float(target["y"]), float(target["x"]), float(candidate["mapy"]), float(candidate["mapx"]))
+        except (TypeError, ValueError):
+            distance = 9_999_999
+        return (-name_score, distance)
+
+    candidates.sort(key=rank)
+    matched = candidates[0] if candidates else None
+    exact = False
+    if matched:
+        score, distance = rank(matched)
+        exact = score < 0 and distance <= 3_000
+
+    if matched and exact:
+        acc = apis.accessibility_detail(matched["id"])
+        place, condition_verified = _place_from_accessibility(matched, acc, needs, exact=True)
+        place["거리_m"] = 0
+        note = (
+            f"'{place['이름']}'의 공공 접근성 정보를 확인했어요."
+            if condition_verified
+            else f"'{place['이름']}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
+        )
+    else:
+        # 관광공사 무장애 상세과 정확히 연결되지 않은 장소는 검증됐다고 표시하지 않는다.
+        place = {
+            "이름": target["name"],
+            "주소": target.get("addr"),
+            "좌표": {"x": target.get("x"), "y": target.get("y")},
+            "안심포인트": [],
+            "접근성": [],
+            "검증항목수": 0,
+            "검증": "카카오맵 장소 검색 · 무장애 상세 미연결",
+            "목적지상태": "not_verified",
+        }
+        note = f"'{target['name']}'은 찾았지만, 이 장소와 정확히 연결된 공공 접근성 상세 정보는 아직 없어요. 실제 시설은 전화로 확인해 주세요."
+
+    mapx, mapy = place["좌표"].get("x"), place["좌표"].get("y")
+    result = {
+        "지역": destination,
+        "요청_니즈": needs or "전체",
+        "무장애_관광지_총": total,
+        "추천_관광지": [place],
+        "추천_음식점": [],
+        "추천_숙박": [],
+        "여행일_날씨": apis.get_weather(mapy, mapx, date or None) if mapx and mapy else {},
+        "안내": note,
+        "검색유형": "특정 목적지",
+    }
+
+    parts = (place.get("주소") or "").split()
+    sido = parts[0] if parts else ""
+    sgg = parts[1] if len(parts) > 1 else ""
+    centers = db.transport_center(sgg, sido)
+    if centers:
+        result["장애인콜택시"] = centers
+
+    # 출발지 또는 인근 교통거점을 해당 목적지 기준으로 안내한다.
+    hubs = []
+    origin_hits = apis.kakao_search(origin, 1) if origin else []
+    origin_place = origin_hits[0] if origin_hits else None
+    if origin_place:
+        hubs.append({"종류": "📌", "이름": origin_place["name"],
+                     "거리_m": _haversine_m(float(origin_place["y"]), float(origin_place["x"]), float(mapy), float(mapx)),
+                     "x": origin_place["x"], "y": origin_place["y"]})
+        result["출발지_지정"] = True
+    elif mapx and mapy:
+        sub = apis.kakao_nearby(mapx, mapy, code="SW8", radius=8000, size=1)
+        if sub:
+            hubs.append({"종류": "🚇 지하철", "이름": sub[0]["name"], "거리_m": sub[0]["dist_m"], "x": sub[0].get("x"), "y": sub[0].get("y")})
+    if hubs:
+        hub = hubs[0]
+        result["교통거점"] = hubs
+        result["교통거점_기준"] = place["이름"]
+        result["출발허브"] = hub["이름"]
+        if hub.get("x") and mapx and mapy:
+            leg = apis.get_directions({"x": hub["x"], "y": hub["y"]}, {"x": mapx, "y": mapy})
+            if leg.get("거리_m"):
+                place["허브_km"] = round(leg["거리_m"] / 1000, 1)
+                place["허브_분"] = leg["소요_분"]
+
+    if needs == "영유아" and sgg:
+        stations = db.diaper_stations(sgg, 5, sido)
+        if stations:
+            result["기저귀대_화장실"] = stations
+    return result
+
+
 def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -> dict:
-    """지역의 '접근성이 검증된' 무장애 관광지·음식점·숙박만 모아 100% 안심 코스를 만든다."""
+    """광역 지역은 검증 장소 목록을, 특정 목적지는 해당 장소 상세를 돌려준다."""
     needs = _norm_needs(needs)
+    if region.strip() not in apis.AREA:
+        return _recommend_destination(region, needs, date, origin)
     mapx, mapy = apis.geocode(region)
     if not mapx:
         msg = f"'{region}' 위치를 찾지 못했어요. 시·군·구나 지명으로 다시 말씀해 주세요(예: 강릉, 해운대, 서귀포)."

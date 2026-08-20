@@ -529,6 +529,16 @@ export default function App() {
                               ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분`
                               : "이동 정보 없음"}
                           </p>
+                          {place.목적지상태 === "not_verified" && (
+                            <p className="destination-status warning">
+                              이 장소의 공공 접근성 상세은 아직 없어요. 방문 전 전화로 확인해 주세요.
+                            </p>
+                          )}
+                          {place.목적지상태 === "needs_check" && (
+                            <p className="destination-status caution">
+                              이 장소는 찾았지만 선택한 조건에 맞는 시설 정보가 충분하지 않아요.
+                            </p>
+                          )}
                           <p className="source-info">
                             출처 · {place.검증 ?? "공공데이터"}
                           </p>

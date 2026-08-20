@@ -68,6 +68,33 @@ def geocode(region):
     r = kakao_search(centers.get((region or "").strip(), region), 1)
     return (r[0]["x"], r[0]["y"]) if r else (None, None)
 
+def search_by_keyword(keyword, rows=10):
+    """무장애여행 데이터에서 특정 목적지명으로 관광 콘텐츠를 찾는다.
+
+    contentTypeId를 주지 않아 관광지·문화시설 등 모든 관광 콘텐츠 유형을 함께 검색한다.
+    """
+    items, total = _get(f"{BARRIER}/searchKeyword2", {
+        "keyword": keyword,
+        "numOfRows": rows,
+        "pageNo": 1,
+        "arrange": "A",
+    })
+    return [
+        {
+            "id": i.get("contentid"),
+            "type": i.get("contenttypeid"),
+            "title": i.get("title"),
+            "addr": i.get("addr1"),
+            "mapx": i.get("mapx"),
+            "mapy": i.get("mapy"),
+            "image": i.get("firstimage"),
+            "tel": i.get("tel"),
+            "dist": 0,
+        }
+        for i in items
+    ], total
+
+
 def search_by_location(mapx, mapy, content_type="관광지", radius=10000, rows=20):
     """좌표 반경 내 무장애 장소(거리순). 근접 필터 — 흩어짐·택시비 해결 핵심."""
     items, total = _get(f"{BARRIER}/locationBasedList2", {

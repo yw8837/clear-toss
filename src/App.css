@@ -947,3 +947,22 @@ input {
   font-size: 12px !important;
   color: var(--muted-strong) !important;
 }
+
+.destination-status {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.destination-status.warning {
+  color: #8a5a00;
+  background: #fff6dc;
+}
+
+.destination-status.caution {
+  color: #176b65;
+  background: #e7f7f5;
+}
