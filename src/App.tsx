@@ -99,16 +99,6 @@ function BrandMark() {
   );
 }
 
-/** 앱인토스 공식 배너 광고 자리. 화면당 1개만 배치한다. */
-function AdSlot({ label }: { label: string }) {
-  return (
-    <div className="ad-slot" role="complementary" aria-label={`광고 ${label}`}>
-      <span className="ad-badge">Ad</span>
-      <span className="ad-text">광고 영역</span>
-    </div>
-  );
-}
-
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [reportOpen, setReportOpen] = useState(false);
@@ -339,8 +329,6 @@ export default function App() {
               모르는 건 모른다고 적어요.
             </p>
           </section>
-
-          <AdSlot label="홈 하단" />
         </>
       )}
 
@@ -638,8 +626,6 @@ export default function App() {
                 </button>
                 .
               </p>
-
-              <AdSlot label="결과 하단" />
             </section>
           )}
         </>
