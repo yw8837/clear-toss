@@ -8,3 +8,7 @@ backend/.env
 backend/__pycache__/
 backend/**/*.pyc
 .omc/
+
+shots/
+shots_store/
+*.log

@@ -171,6 +171,9 @@ async def recommend(
         coverage = 'not_found'  # 지오코딩 실패 또는 확보 정보 없음
     elif not places:
         coverage = 'empty'  # 장소는 없지만 이동지원·날씨는 안내 가능
+    elif places[0].get('목적지상태') == 'verified':
+        # 입력한 목적지 자체를 찾아낸 경우다. 결과가 1건이어도 부족한 것이 아니다.
+        coverage = 'ok'
     elif len(places) < 2:
         coverage = 'partial'
     else:

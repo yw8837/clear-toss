@@ -43,7 +43,13 @@ function todayString() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function trustOf(points?: string[], verifiedCount?: number): Trust {
+function trustOf(
+  points?: string[],
+  verifiedCount?: number,
+  destinationState?: string,
+): Trust {
+  // 입력한 목적지를 공공데이터에서 그대로 찾아낸 경우는 확인된 것으로 본다.
+  if (destinationState === "verified") return "verified";
   const count = verifiedCount ?? points?.length ?? 0;
   if (!count) return "unknown";
   return count >= 3 ? "verified" : "partial";
@@ -121,9 +127,11 @@ export default function App() {
   const trip = response?.data;
   const coverage: Coverage = response?.meta.coverage ?? "ok";
   const details = useMemo(() => request.details ?? [], [request.details]);
+  // 결과에 실제로 반영된 검색어 기준으로 목적지를 맨 위에 고정한다.
+  const searchedRegion = trip?.지역 ?? "";
   const rows = useMemo(
-    () => sortByDetails(trip?.추천_관광지 ?? [], details),
-    [trip, details],
+    () => sortByDetails(trip?.추천_관광지 ?? [], details, searchedRegion),
+    [trip, details, searchedRegion],
   );
   const places = rows.map((row) => row.place);
   const matchedCount = rows.filter((row) => row.matched.length > 0).length;
@@ -516,7 +524,11 @@ export default function App() {
               {rows.length > 0 && (
                 <ol className="place-list">
                   {rows.slice(0, 6).map(({ place, matched }, index) => {
-                    const trust = trustOf(place.안심포인트, place.검증항목수);
+                    const trust = trustOf(
+                      place.안심포인트,
+                      place.검증항목수,
+                      place.목적지상태,
+                    );
                     return (
                       <li key={`${place.이름}-${index}`}>
                         <span className="place-index">

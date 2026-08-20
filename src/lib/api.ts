@@ -85,6 +85,9 @@ const demoData: TripResult = {
 function coverageOf(data: TripResult): Coverage {
   const places = data.추천_관광지 ?? [];
   if (places[0]?.목적지상태 === "not_verified") return "empty";
+  // 특정 목적지를 찾아낸 경우는 결과가 1건이어도 성공이다.
+  // 개수가 적다는 이유로 '정보가 부족하다'고 안내하면 사실과 어긋난다.
+  if (places[0]?.목적지상태 === "verified") return "ok";
   if (places.length >= 2) return "ok";
   if (places.length === 1) return "partial";
   if (data.교통거점?.length || data.장애인콜택시?.length) return "empty";
