@@ -67,6 +67,40 @@ function TrustBadge({ state, count }: { state: Trust; count?: number }) {
   );
 }
 
+/** 브랜드 심볼: 상승하는 경로와 검증을 뜻하는 체크. */
+function BrandMark() {
+  return (
+    <svg
+      className="brand-mark"
+      viewBox="0 0 40 40"
+      role="img"
+      aria-label="클리어루트"
+    >
+      <defs>
+        <linearGradient id="cr-grad" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stopColor="#5DA8F7" />
+          <stop offset="100%" stopColor="#2DD4BF" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M5 25.5c3.2 1.6 6.1.4 8.6-3.6 1.7-2.7 3.3-4 4.9-3.9"
+        fill="none"
+        stroke="url(#cr-grad)"
+        strokeWidth="4.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M17.6 18.4 23 25.8 35 9.8"
+        fill="none"
+        stroke="url(#cr-grad)"
+        strokeWidth="4.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** 앱인토스 공식 배너 광고 자리. 화면당 1개만 배치한다. */
 function AdSlot({ label }: { label: string }) {
   return (
@@ -263,10 +297,11 @@ export default function App() {
     <main className="cr-app">
       <header className="topbar">
         <div className="wordmark">
-          <span className="mark" aria-hidden="true">
-            C
+          <BrandMark />
+          <span className="wordmark-text">
+            <strong>클리어루트</strong>
+            <small>장벽 없는 여행 도우미</small>
           </span>
-          <strong>클리어루트</strong>
         </div>
         <button
           type="button"

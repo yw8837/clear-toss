@@ -31,16 +31,26 @@
   font-size: 17px;
   letter-spacing: -0.6px;
 }
-.mark {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: #fff;
-  font-family: Georgia, serif;
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.wordmark-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.wordmark-text strong {
   font-size: 16px;
+  letter-spacing: -0.6px;
+}
+.wordmark-text small {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.1px;
+  color: var(--muted-strong);
 }
 .profile-button {
   border: 0;
@@ -78,11 +88,11 @@
   margin: 0;
 }
 .intro em {
-  font-family: Georgia, serif;
-  font-weight: 500;
-  color: #238063;
+  font-style: normal;
+  font-weight: 800;
+  color: #12897a;
 }
-.intro > p:last-child {
+.intro > p:not(.kicker) {
   margin: 16px 0 0;
   max-width: 340px;
   color: var(--muted);

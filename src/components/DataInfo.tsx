@@ -76,6 +76,8 @@ export default function DataInfo({ onReport }: Props) {
 
       <p className="data-foot">
         문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요.
+        <br />
+        클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
       </p>
     </section>
   );
