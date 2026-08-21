@@ -1,49 +1,40 @@
-﻿import { NEED_LABEL, NEEDS_OPTIONS, type Need } from "../types";
-
-const SOURCES = [
-  {
-    name: "한국관광공사 무장애 여행정보",
-    detail: "관광지와 음식점의 경사로, 엘리베이터, 장애인 화장실",
-  },
-  {
-    name: "행정안전부 공중화장실 표준데이터",
-    detail: "기저귀교환대를 갖춘 화장실 위치",
-  },
-  {
-    name: "전국 교통약자 이동지원센터 표준데이터",
-    detail: "장애인콜택시 신청 전화, 운영 정보, 운행 지역",
-  },
-  {
-    name: "보건복지부 수유시설 정보",
-    detail: "수유실 위치와 이용 조건",
-  },
-  {
-    name: "기상청 단기예보",
-    detail: "방문일의 하늘 상태, 기온, 강수확률",
-  },
-  {
-    name: "카카오맵",
-    detail: "장소 검색, 좌표 확인, 이동 거리와 소요 시간",
-  },
-];
+﻿import {
+  NEED_LABEL,
+  NEEDS_OPTIONS,
+  type Need,
+  type SavedRoute,
+} from "../types";
 
 interface Props {
   need: Need;
+  origin: string;
+  saved: SavedRoute[];
   onChooseNeed: (need: Need) => void;
+  onChangeOrigin: (origin: string) => void;
   onOpenCheck: () => void;
-  onReport: () => void;
+  onSelectSaved: (item: SavedRoute) => void;
+  onOpenSources: () => void;
+}
+
+function dateLabel(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "날짜 미지정";
+  return value.replace(/-/g, ". ") + ".";
 }
 
 export default function DataInfo({
   need,
+  origin,
+  saved,
   onChooseNeed,
+  onChangeOrigin,
   onOpenCheck,
-  onReport,
+  onSelectSaved,
+  onOpenSources,
 }: Props) {
   return (
-    <section className="data-page">
+    <section className="data-page profile-page">
       <p className="kicker">MY SETTINGS</p>
-      <h1>내 정보와 설정</h1>
+      <h1>내 정보</h1>
       <p className="data-lead">
         로그인 없이 이 기기에서만 기본 여행 조건과 저장 목록을 관리해요.
         이름·연락처·현재 위치는 받지 않아요.
@@ -66,55 +57,61 @@ export default function DataInfo({
             </button>
           ))}
         </div>
+        <label className="field profile-origin-field">
+          기본 출발 지역 (선택)
+          <input
+            value={origin}
+            onChange={(event) => onChangeOrigin(event.target.value)}
+            placeholder="예: 서울역, 강남구"
+            maxLength={120}
+          />
+        </label>
+        <p className="field-help">
+          입력하면 다음 검색부터 출발 지역에 자동으로 표시돼요.
+        </p>
         <button type="button" className="outline-button" onClick={onOpenCheck}>
           여행지 알아보기
         </button>
       </section>
 
-      <h2>데이터와 운영 원칙</h2>
-      <p className="data-lead">
-        클리어루트는 공공기관이 공개한 자료로 정보를 보여줘요. 확인 안 된
-        건 정보 없음으로 적어요. 저희가 임의로 채우지 않아요.
-      </p>
+      <section className="saved-section" aria-labelledby="saved-title">
+        <div className="section-heading-row">
+          <h2 id="saved-title">저장한 여행</h2>
+          <span>{saved.length}/20</span>
+        </div>
+        {saved.length ? (
+          saved.map((item) => (
+            <button
+              type="button"
+              className="saved-row"
+              key={item.id}
+              onClick={() => onSelectSaved(item)}
+            >
+              <b>{item.result.지역} · {NEED_LABEL[item.request.needs]}</b>
+              <span>
+                {dateLabel(item.request.date)} · {item.result.추천_관광지?.length ?? 0}곳 보기
+                <span aria-hidden="true">→</span>
+              </span>
+            </button>
+          ))
+        ) : (
+          <p className="saved-empty">
+            아직 저장한 여행이 없어요. 결과 화면의 저장 버튼을 누르면 여기에 모아볼 수 있어요.
+          </p>
+        )}
+      </section>
 
-      <h2>사용하는 공공데이터</h2>
-      <ul className="source-list">
-        {SOURCES.map((source) => (
-          <li key={source.name}>
-            <b>{source.name}</b>
-            <span>{source.detail}</span>
-          </li>
-        ))}
-      </ul>
-
-      <h2>정보를 다루는 방식</h2>
-      <p>
-        공공데이터가 갱신되는 시기에 따라 실제와 다를 수 있어요. 운영 시간과
-        휴관일은 가시기 전에 시설에 직접 물어보세요. 장애인콜택시는 지역마다
-        신청 방법이 달라요. 표시된 번호로 미리 전화해 보세요.
-      </p>
-
-      <h2>제보와 검수</h2>
-      <p>
-        보내주신 제보는 저희가 확인한 뒤에만 반영해요. 그전까지는 다른
-        사람에게 보이지 않아요. 로그인이나 연락처는 받지 않고 접수 번호만
-        드려요.
-      </p>
-      <button type="button" className="outline-button" onClick={onReport}>
-        제보하기
-      </button>
-
-      <h2>이용 요금</h2>
-      <p>
-        기본 기능은 모두 무료예요. 저장과 알림 같은 편의 기능은 다음 업데이트에
-        넣을 예정이에요.
-      </p>
-
-      <p className="data-foot">
-        문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요.
-        <br />
-        클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
-      </p>
+      <section className="settings-card app-settings" aria-labelledby="app-settings-title">
+        <h2 id="app-settings-title">앱 설정</h2>
+        <div className="settings-row">
+          <span>앱 언어</span>
+          <b>한국어</b>
+        </div>
+        <p>다국어 서비스는 번역 검수 후 순서대로 지원할 예정이에요.</p>
+        <button type="button" className="outline-button" onClick={onOpenSources}>
+          데이터 출처와 운영 원칙
+        </button>
+      </section>
     </section>
   );
 }

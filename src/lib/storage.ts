@@ -11,11 +11,13 @@ const SAVED_KEY = "clearroute.saved-routes.v1";
 export interface LocalProfile {
   need: Need;
   region: string;
+  origin: string;
   details: DetailOption[];
 }
 const DEFAULT_PROFILE: LocalProfile = {
   need: "영유아",
   region: "",
+  origin: "",
   details: [],
 };
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -77,6 +79,10 @@ export function loadProfile(): LocalProfile {
           need: parsed.need,
           // 이전 목적지는 개인 설정으로 보관하지 않는다. 검색창은 항상 빈칸으로 시작한다.
           region: "",
+          origin:
+            typeof parsed.origin === "string" && parsed.origin.length <= 120
+              ? parsed.origin
+              : "",
           details: readDetails(parsed.details),
         }
       : DEFAULT_PROFILE;
@@ -93,6 +99,7 @@ export function saveProfile(profile: LocalProfile) {
         need: profile.need,
         // 마지막 검색어를 되살리지 않아 오입력·오해를 줄인다.
         region: "",
+        origin: profile.origin.trim().slice(0, 120),
         details: readDetails(profile.details),
       }),
     );

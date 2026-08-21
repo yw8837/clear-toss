@@ -10,6 +10,7 @@ import {
 } from "./lib/storage";
 import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
+import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
 import {
   DETAIL_OPTIONS,
@@ -25,7 +26,7 @@ import {
 } from "./types";
 import "./App.css";
 
-type Tab = "home" | "check" | "saved" | "info";
+type Tab = "home" | "check" | "info";
 type Trust = "verified" | "partial" | "unknown";
 
 const initial = loadProfile();
@@ -108,12 +109,13 @@ function BrandMark() {
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [reportOpen, setReportOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
     region: initial.region,
     needs: initial.need,
     details: initial.details,
-    origin: "",
+    origin: initial.origin,
     date: todayString(),
   });
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
@@ -155,7 +157,12 @@ export default function App() {
     );
     setRequest((prev) => ({ ...prev, needs: need, details: nextDetails }));
     // 목적지는 기억하지 않지만, 사용자가 고른 기본 조건은 이 기기에 저장한다.
-    saveProfile({ region: "", need, details: nextDetails });
+    saveProfile({
+      region: "",
+      origin: request.origin ?? "",
+      need,
+      details: nextDetails,
+    });
   }
 
   function toggleDetail(option: DetailOption) {
@@ -167,6 +174,16 @@ export default function App() {
           ? current.filter((item) => item !== option)
           : [...current, option].slice(0, 4),
       };
+    });
+  }
+
+  function changeDefaultOrigin(origin: string) {
+    setRequest((prev) => ({ ...prev, origin }));
+    saveProfile({
+      region: "",
+      origin,
+      need: request.needs,
+      details,
     });
   }
 
@@ -182,7 +199,8 @@ export default function App() {
     setError("");
     setMessage("");
     saveProfile({
-      region: request.region.trim(),
+      region: "",
+      origin: request.origin ?? "",
       need: request.needs,
       details,
     });
@@ -245,10 +263,12 @@ export default function App() {
         placeCount: item.result.추천_관광지?.length ?? 0,
       },
     });
+    setSourcesOpen(false);
     setTab("check");
   }
 
   function startCheck() {
+    setSourcesOpen(false);
     setTab("check");
     window.requestAnimationFrame(() => regionInputRef.current?.focus());
   }
@@ -272,7 +292,10 @@ export default function App() {
         <button
           type="button"
           className="profile-shortcut"
-          onClick={() => setTab("info")}
+          onClick={() => {
+            setSourcesOpen(false);
+            setTab("info");
+          }}
           aria-label="내 정보와 앱 설정 보기"
         >
           내 정보
@@ -630,55 +653,31 @@ export default function App() {
         </>
       )}
 
-      {tab === "saved" && (
-        <section className="empty-page">
-          <p className="kicker">SAVED</p>
-          <h1>저장한 곳</h1>
-          {saved.length ? (
-            saved.map((item) => (
-              <button
-                type="button"
-                className="saved-row"
-                key={item.id}
-                onClick={() => chooseSaved(item)}
-              >
-                <b>
-                  {item.result.지역} · {NEED_LABEL[item.request.needs]}
-                </b>
-                <span>
-                  {item.result.추천_관광지?.length ?? 0}곳 다시 보기{" "}
-                  <span aria-hidden="true">→</span>
-                </span>
-              </button>
-            ))
-          ) : (
-            <p>
-              아직 저장한 곳이 없어요. 마음에 드는 곳을 저장해 두면 여기서 다시
-              볼 수 있어요.
-            </p>
-          )}
-          <button type="button" className="outline-button" onClick={startCheck}>
-            가기 전에 알아보기
-          </button>
-        </section>
-      )}
-
-      {tab === "info" && (
-        <DataInfo
-          need={request.needs}
-          onChooseNeed={chooseNeed}
-          onOpenCheck={startCheck}
-          onReport={() => setReportOpen(true)}
-        />
-      )}
+      {tab === "info" &&
+        (sourcesOpen ? (
+          <DataSources
+            onBack={() => setSourcesOpen(false)}
+            onReport={() => setReportOpen(true)}
+          />
+        ) : (
+          <DataInfo
+            need={request.needs}
+            origin={request.origin ?? ""}
+            saved={saved}
+            onChooseNeed={chooseNeed}
+            onChangeOrigin={changeDefaultOrigin}
+            onOpenCheck={startCheck}
+            onSelectSaved={chooseSaved}
+            onOpenSources={() => setSourcesOpen(true)}
+          />
+        ))}
 
       <nav className="bottom-nav" aria-label="주요 메뉴">
         {(
           [
             ["home", "홈"],
             ["check", "알아보기"],
-            ["saved", "저장"],
-            ["info", "정보"],
+            ["info", "내 정보"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -686,7 +685,10 @@ export default function App() {
             type="button"
             className={tab === id ? "active" : ""}
             aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              if (id === "info") setSourcesOpen(false);
+              setTab(id);
+            }}
           >
             {label}
           </button>
