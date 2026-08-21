@@ -124,6 +124,18 @@ def _ensure_backend_config() -> None:
 RECOMMEND_CACHE_TTL_SECONDS = int(os.getenv('RECOMMEND_CACHE_TTL', '1800'))
 RECOMMEND_CACHE_MAX_ENTRIES = 200
 
+# 외부 공공 API를 기다리는 최대 시간.
+# 앞단 게이트웨이가 30초 안팎에서 연결을 끊으므로 그보다 짧게 잡는다.
+UPSTREAM_WAIT_SECONDS = int(os.getenv('UPSTREAM_WAIT_SECONDS', '26'))
+
+# 예열을 몇 갈래로 나눠 돌릴지 정한다.
+# 너무 많이 나누면 상류 공공 API가 힘들어하고, 적으면 준비가 늦어진다.
+WARMUP_WORKERS = int(os.getenv('WARMUP_WORKERS', '4'))
+
+# 지금 조회 중인 조건을 적어 둔다.
+# 같은 조건이 겹쳐 들어오면 새로 부르지 않고 앞선 작업의 결과를 함께 쓴다.
+_inflight: dict[tuple[str, str, str, str], "asyncio.Future[dict[str, Any]]"] = {}
+
 _recommend_cache: "OrderedDict[tuple[str, str, str, str], tuple[float, dict[str, Any]]]" = OrderedDict()
 
 
@@ -134,10 +146,22 @@ def _cache_lookup(key: tuple[str, str, str, str]) -> dict[str, Any] | None:
         return None
     saved_at, value = entry
     if time.monotonic() - saved_at > RECOMMEND_CACHE_TTL_SECONDS:
-        _recommend_cache.pop(key, None)
+        # 시간이 지났어도 지우지 않는다. 새로 부르다 실패하면 이 값이라도 쓴다.
         return None
     _recommend_cache.move_to_end(key)
     return value
+
+
+def _cache_lookup_stale(key: tuple[str, str, str, str]) -> dict[str, Any] | None:
+    """보관 시간이 지난 결과라도 있으면 돌려준다.
+
+    새로 부르는 데 실패했을 때만 쓴다. 접근성 정보는 하루 이틀 사이에 바뀌는
+    값이 아니므로, 조금 오래된 안내가 빈 화면보다 낫다.
+    """
+    entry = _recommend_cache.get(key)
+    if entry is None:
+        return None
+    return entry[1]
 
 
 def _cache_store(key: tuple[str, str, str, str], value: dict[str, Any]) -> None:
@@ -157,32 +181,106 @@ def _run_recommendation(region: str, needs: str, date: str, origin: str) -> dict
         raise RuntimeError('recommendation engine unavailable') from exc
 
 
+async def _fetch_shared(
+    key: tuple[str, str, str, str],
+    region: str,
+    needs: str,
+    date: str,
+    origin: str,
+    timeout: float,
+) -> dict[str, Any]:
+    """같은 조건은 한 번만 부르고 결과를 함께 쓴다.
+
+    예열이 이미 어떤 지역을 부르는 중인데 마침 그 지역으로 사용자가 들어오면,
+    똑같은 요청을 하나 더 만들 이유가 없다. 앞선 작업이 끝나기를 기다렸다가
+    같은 결과를 쓰면 상류 부담도 줄고 응답도 빨라진다.
+    """
+    existing = _inflight.get(key)
+    if existing is not None:
+        # 앞선 작업이 끝나기를 기다린다. 그 작업이 실패해도 이쪽은 영향을 받지 않는다.
+        return await asyncio.wait_for(asyncio.shield(existing), timeout=timeout)
+
+    loop = asyncio.get_running_loop()
+    future: "asyncio.Future[dict[str, Any]]" = loop.create_future()
+    _inflight[key] = future
+
+    async def _run() -> None:
+        try:
+            value = await asyncio.to_thread(_run_recommendation, region, needs, date, origin)
+        except BaseException as exc:  # noqa: BLE001
+            if not future.done():
+                future.set_exception(exc)
+        else:
+            _cache_store(key, value)
+            if not future.done():
+                future.set_result(value)
+        finally:
+            _inflight.pop(key, None)
+
+    asyncio.create_task(_run())
+    return await asyncio.wait_for(asyncio.shield(future), timeout=timeout)
+
+
 # 서버가 켜지면 자주 찾는 지역을 미리 조회해 둔다.
 # 첫 사용자가 20초 넘게 기다리는 일을 줄이기 위한 준비 과정이다.
+# 전국 광역 17곳을 모두 준비해 둔다. 어느 지역에서 들어와도 첫 사용자가
+# 기다리지 않게 하려는 것이다. 사람이 가장 많이 찾는 곳을 앞에 둔다.
 WARMUP_REGIONS = [
-    ('서울', '휠체어'), ('서울', '영유아'),
-    ('부산', '휠체어'), ('제주', '휠체어'),
-    ('경기', '휠체어'), ('인천', '휠체어'),
+    ('서울', '휠체어'), ('경기', '휠체어'), ('부산', '휠체어'),
+    ('제주', '휠체어'), ('인천', '휠체어'), ('서울', '영유아'),
+    ('대구', '휠체어'), ('대전', '휠체어'), ('광주', '휠체어'),
+    ('울산', '휠체어'), ('세종', '휠체어'), ('강원', '휠체어'),
+    ('충북', '휠체어'), ('충남', '휠체어'), ('전북', '휠체어'),
+    ('전남', '휠체어'), ('경북', '휠체어'), ('경남', '휠체어'),
+    ('경기', '영유아'), ('부산', '영유아'),
 ]
+
+# 예열은 보관 시간의 절반쯤 지났을 때 다시 돌려 항상 최신 상태를 유지한다.
+WARMUP_REFRESH_SECONDS = max(300, RECOMMEND_CACHE_TTL_SECONDS // 2)
 WARMUP_ENABLED = os.getenv('WARMUP_ON_START', '1') == '1'
 
 
+async def _warmup_one(region: str, needs: str) -> None:
+    """지역 한 곳을 미리 조회해 보관한다."""
+    key = (region, needs, '', '')
+    if _cache_lookup(key) is not None:
+        return
+    try:
+        await _fetch_shared(key, region, needs, '', '', timeout=120)
+    except Exception:
+        # 예열 실패는 서비스에 영향을 주지 않는다. 조용히 넘어간다.
+        pass
+
+
 async def _warmup_cache() -> None:
-    """인기 지역을 하나씩 천천히 조회해 보관해 둔다."""
-    for region, needs in WARMUP_REGIONS:
-        key = (region, needs, '', '')
-        if _cache_lookup(key) is not None:
-            continue
-        try:
-            result = await asyncio.wait_for(
-                asyncio.to_thread(_run_recommendation, region, needs, '', ''),
-                timeout=60,
-            )
-            _cache_store(key, result)
-        except Exception:
-            # 예열 실패는 서비스에 영향을 주지 않는다. 조용히 넘어간다.
-            pass
-        await asyncio.sleep(2)
+    """전국 지역을 여러 갈래로 나눠 미리 조회해 둔다.
+
+    한 곳씩 차례로 돌면 스무 곳을 채우는 데 6분이 넘게 걸린다. 그동안 아직
+    차례가 오지 않은 지역으로 들어온 사람은 여전히 오래 기다린다. 갈래를 나눠
+    동시에 돌면 1분 남짓이면 준비가 끝난다.
+
+    한 번 돌고 끝내지 않고 주기적으로 되풀이한다. 보관 시간이 지나 값이 낡기
+    전에 미리 갈아 두면, 실제 사용자는 항상 준비된 결과를 받는다.
+    """
+    while True:
+        queue: "asyncio.Queue[tuple[str, str]]" = asyncio.Queue()
+        for item in WARMUP_REGIONS:
+            queue.put_nowait(item)
+
+        async def worker() -> None:
+            while True:
+                try:
+                    region, needs = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+                try:
+                    await _warmup_one(region, needs)
+                finally:
+                    queue.task_done()
+
+        workers = [asyncio.create_task(worker()) for _ in range(max(1, WARMUP_WORKERS))]
+        await asyncio.gather(*workers, return_exceptions=True)
+        await asyncio.sleep(WARMUP_REFRESH_SECONDS)
 
 
 @app.on_event('startup')
@@ -225,15 +323,37 @@ async def recommend(
 
     try:
         if result is None:
-            result = await asyncio.wait_for(
-                asyncio.to_thread(_run_recommendation, clean_region, clean_needs, date, clean_origin),
-                timeout=45,
+            # 앞단 게이트웨이가 30초쯤에서 연결을 끊는다. 그보다 먼저 손을 떼야
+            # 사용자에게 무엇이라도 건넬 수 있다.
+            result = await _fetch_shared(
+                cache_key,
+                clean_region,
+                clean_needs,
+                date,
+                clean_origin,
+                timeout=UPSTREAM_WAIT_SECONDS,
             )
-            _cache_store(cache_key, result)
     except asyncio.TimeoutError as exc:
-        raise HTTPException(status_code=504, detail='추천 데이터 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.') from exc
+        # 시간 안에 못 받았으면 예전에 받아 둔 결과라도 보여준다.
+        fallback = _cache_lookup_stale(cache_key)
+        if fallback is not None:
+            result = fallback
+            cache_hit = True
+        else:
+            raise HTTPException(
+                status_code=504,
+                detail='추천 데이터 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.',
+            ) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail='추천 데이터를 지금 불러올 수 없어요. 잠시 후 다시 시도해 주세요.') from exc
+        fallback = _cache_lookup_stale(cache_key)
+        if fallback is not None:
+            result = fallback
+            cache_hit = True
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail='추천 데이터를 지금 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
+            ) from exc
 
     places = result.get('추천_관광지') or []
     has_support = bool(result.get('장애인콜택시'))

@@ -1,13 +1,23 @@
 # -*- coding: utf-8 -*-
 """클리어루트 — 공공 API 래퍼 (무장애여행 / 카카오맵)
 ※ 공모전 임시 키. 배포 시 환경변수로 분리할 것."""
-import os, threading, requests
+import os, threading, time, requests
+from collections import OrderedDict
 
 # 외부 공공 API에 한 번에 보낼 수 있는 요청 수를 제한한다.
 # 제한이 없으면 사용자 요청이 겹칠 때 상류가 먼저 지쳐 빈 결과가 돌아온다.
 # 조금 기다리더라도 각 호출을 끝까지 마치는 편이 결과가 정확하다.
 _MAX_UPSTREAM_CALLS = int(os.environ.get("UPSTREAM_CONCURRENCY", "6"))
 _upstream_gate = threading.Semaphore(_MAX_UPSTREAM_CALLS)
+
+# 장소 접근성은 DB에서 읽고, 아래 값들은 날씨·지도 같은 보조 정보에만 쓴다.
+# 외부가 느려도 핵심 결과를 수십 초 동안 붙잡지 않도록 제한한다.
+_SECONDARY_TIMEOUT = float(os.environ.get("SECONDARY_API_TIMEOUT", "5"))
+_WEATHER_TIMEOUT = float(os.environ.get("WEATHER_API_TIMEOUT", "5"))
+_WEATHER_CACHE_TTL = int(os.environ.get("WEATHER_CACHE_TTL", "900"))
+_WEATHER_CACHE_MAX = int(os.environ.get("WEATHER_CACHE_MAX", "500"))
+_weather_cache: "OrderedDict[tuple[int, int, str], tuple[float, dict]]" = OrderedDict()
+_weather_lock = threading.Lock()
 
 # 배포 시 환경변수로 주입(코드 노출 방지). 미설정 시 로컬 기본값(공모전 임시키).
 # 키는 환경변수에서만 읽는다. 소스에 적어 두면 저장소 이력에 남아 그대로 유출된다.
@@ -126,12 +136,19 @@ def accessibility_detail(content_id):
     return {k:v for k,v in it.items() if v and str(v).strip() and k not in skip}
 
 def kakao_search(query, size=5):
-    """카카오맵 키워드 장소검색 (좌표·주소)"""
-    r = requests.get("https://dapi.kakao.com/v2/local/search/keyword.json",
-        headers={"Authorization": f"KakaoAK {KAKAO_KEY}"},
-        params={"query": query, "size": size}, timeout=10)
+    """카카오맵 키워드 장소검색 (좌표·주소).
+
+    지도 보조 정보가 늦어도 핵심 접근성 결과를 막지 않도록 짧게 끝낸다.
+    """
+    try:
+        r = requests.get("https://dapi.kakao.com/v2/local/search/keyword.json",
+            headers={"Authorization": f"KakaoAK {KAKAO_KEY}"},
+            params={"query": query, "size": size}, timeout=_SECONDARY_TIMEOUT)
+        docs = r.json().get("documents", [])
+    except Exception:
+        return []
     return [{"name":d["place_name"], "addr":d.get("road_address_name") or d.get("address_name"),
-             "x":d["x"], "y":d["y"]} for d in r.json().get("documents", [])]
+             "x":d["x"], "y":d["y"]} for d in docs]
 
 def kakao_nearby(x, y, query=None, code=None, radius=5000, size=3):
     """좌표 주변 검색 (교통허브 등). code=SW8(지하철역) 또는 query=키워드('기차역','터미널')."""
@@ -142,7 +159,7 @@ def kakao_nearby(x, y, query=None, code=None, radius=5000, size=3):
         url = base + "keyword.json"; params = {"query": query}
     params.update({"x": x, "y": y, "radius": radius, "size": size, "sort": "distance"})
     try:
-        r = requests.get(url, headers={"Authorization": f"KakaoAK {KAKAO_KEY}"}, params=params, timeout=10)
+        r = requests.get(url, headers={"Authorization": f"KakaoAK {KAKAO_KEY}"}, params=params, timeout=_SECONDARY_TIMEOUT)
         docs = r.json().get("documents", [])
     except Exception:
         return []
@@ -212,42 +229,67 @@ def latlon_to_grid(lat, lon):
     return int(ra*math.sin(theta) + XO + 0.5), int(ro - ra*math.cos(theta) + YO + 0.5)
 
 def get_weather(lat, lon, target_date=None):
-    """좌표의 단기예보(최대 3일). target_date='YYYYMMDD'. 범위 밖이면 안내."""
+    """좌표의 단기예보(최대 3일).
+
+    날씨는 실시간 보조 정보다. 같은 격자·날짜 요청이 이어질 때마다 기상청에 다시
+    연결하지 않고 15분 동안 결과를 재사용한다. 외부가 느려도 한 번만 짧게 시도하고,
+    실패 시 장소 접근성 결과는 그대로 반환할 수 있도록 안내만 돌린다.
+    """
     try:
         nx, ny = latlon_to_grid(float(lat), float(lon))
     except (TypeError, ValueError):
         return {"안내": "좌표 정보가 없어 날씨를 조회할 수 없습니다."}
-    items = None
+
+    key = (nx, ny, str(target_date or ""))
+    now = time.time()
+    with _weather_lock:
+        hit = _weather_cache.get(key)
+        if hit and now - hit[0] < _WEATHER_CACHE_TTL:
+            _weather_cache.move_to_end(key)
+            return hit[1]
+
     base = datetime.datetime.now() - datetime.timedelta(days=1)   # 전날 2300 발표 = 안전
-    p = {"serviceKey": DATA_KEY, "dataType": "JSON", "base_date": base.strftime("%Y%m%d"),
-         "base_time": "2300", "nx": nx, "ny": ny, "numOfRows": 1000, "pageNo": 1}
-    for _ in range(2):
-        try:
-            r = requests.get(f"{WEATHER}/getVilageFcst", params=p, timeout=10)
-            items = r.json()["response"]["body"]["items"]["item"]
-            break
-        except Exception:
-            continue
-    if not items:
-        return {"날짜": target_date or "", "안내": "날씨 조회 일시 실패(예보 범위 밖이거나 기상청 일시 오류)"}
-    tgt = target_date or items[0]["fcstDate"]
-    day = [i for i in items if i["fcstDate"] == tgt]
+    params = {"serviceKey": DATA_KEY, "dataType": "JSON", "base_date": base.strftime("%Y%m%d"),
+              "base_time": "2300", "nx": nx, "ny": ny, "numOfRows": 1000, "pageNo": 1}
+    try:
+        response = requests.get(f"{WEATHER}/getVilageFcst", params=params, timeout=_WEATHER_TIMEOUT)
+        items = response.json()["response"]["body"]["items"]["item"]
+    except Exception:
+        return {"날짜": target_date or "", "안내": "날씨 조회 일시 실패(잠시 후 다시 확인해 주세요)"}
+
+    target = target_date or items[0]["fcstDate"]
+    day = [item for item in items if item["fcstDate"] == target]
     if not day:
-        return {"날짜": tgt, "안내": "단기예보 범위(약 3일 이내)를 벗어나 날씨 정보가 없습니다."}
-    val = {}
-    for i in day:
-        c = i["category"]
-        if c in ("TMN", "TMX"): val[c] = i["fcstValue"]
-        elif c == "POP": val["POP"] = max(val.get("POP", 0), int(i["fcstValue"]))
-        elif c in ("SKY", "PTY") and c not in val: val[c] = i["fcstValue"]
-    sky = {"1":"맑음","3":"구름많음","4":"흐림"}.get(val.get("SKY"), "-")
-    pty = {"0":"없음","1":"비","2":"비/눈","3":"눈","4":"소나기"}.get(val.get("PTY","0"), "없음")
-    warn = ""
-    if val.get("PTY") in ("2", "3"): warn = "눈/빙판 — 휠체어·유아차 이동 각별히 주의"
-    elif val.get("PTY") in ("1", "4"): warn = "비 — 우천 시 이동 주의"
-    return {"날짜": tgt, "하늘": sky, "강수형태": pty,
-            "최저기온": val.get("TMN"), "최고기온": val.get("TMX"),
-            "강수확률": val.get("POP"), "주의": warn}
+        result = {"날짜": target, "안내": "단기예보 범위(약 3일 이내)를 벗어나 날씨 정보가 없습니다."}
+    else:
+        value = {}
+        for item in day:
+            category = item["category"]
+            if category in ("TMN", "TMX"):
+                value[category] = item["fcstValue"]
+            elif category == "POP":
+                value["POP"] = max(value.get("POP", 0), int(item["fcstValue"]))
+            elif category in ("SKY", "PTY") and category not in value:
+                value[category] = item["fcstValue"]
+        sky = {"1": "맑음", "3": "구름많음", "4": "흐림"}.get(value.get("SKY"), "-")
+        precipitation = {"0": "없음", "1": "비", "2": "비/눈", "3": "눈", "4": "소나기"}.get(value.get("PTY", "0"), "없음")
+        caution = ""
+        if value.get("PTY") in ("2", "3"):
+            caution = "눈/빙판 — 휠체어·유모차 이동 각별히 주의"
+        elif value.get("PTY") in ("1", "4"):
+            caution = "비 — 우천 시 이동 주의"
+        result = {
+            "날짜": target, "하늘": sky, "강수형태": precipitation,
+            "최저기온": value.get("TMN"), "최고기온": value.get("TMX"),
+            "강수확률": value.get("POP"), "주의": caution,
+        }
+
+    with _weather_lock:
+        _weather_cache[key] = (now, result)
+        _weather_cache.move_to_end(key)
+        while len(_weather_cache) > _WEATHER_CACHE_MAX:
+            _weather_cache.popitem(last=False)
+    return result
 
 
 if __name__ == "__main__":

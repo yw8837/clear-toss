@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """클리어루트(ClearRoute) MCP 서버 — 장벽 없는 100% 안심 코스
 무장애 여행정보 + 카카오맵 공공데이터를 활용해, 접근성이 검증된 여행 코스를 추천한다.
 AbleLabs · 카카오 PlayMCP (AGENTIC PLAYER 10)"""
@@ -182,18 +182,27 @@ def _verify_for(acc: dict, needs: str):
     return len(hits) >= prof["min"], len(hits)
 
 def _collect_verified(mapx, mapy, category, want, scan, needs, radius=15000):
-    """좌표 반경 내에서 'needs 그룹 기준' 접근성 검증된 장소만 want개 (거리순).
+    """좌표 반경 내에서 접근성 검증 장소를 가까운 순으로 돌려준다.
 
-    목적지 정보 확인용이므로 수집 후보를 넘넘하게 잡고, 가까운 곳부터 검증한다.
-    후보가 부족해 빈 결과가 나오는 일을 막는 것이 핵심이다."""
-    items, total = apis.search_by_location(mapx, mapy, category, radius=radius, rows=scan)
-    items = [it for it in items if it.get("id")]
-    # 거리순으로 가깝게 정렬해 가까운 곳부터 검증한다(무작위 추출로 0건이 되는 것을 막는다).
-    items.sort(key=lambda it: it.get("dist") or 0)
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        accs = list(ex.map(lambda it: apis.accessibility_detail(it["id"]), items))
+    앱 요청에서 공공 API의 목록·상세를 수십 번씩 부르지 않는다. 수동 갱신 도구가
+    적재한 Supabase 캐시를 먼저 읽고, 캐시가 아직 비었을 때에만 기존 API를 보조적으로
+    사용한다. 그래서 첫 사용자도 긴 대기나 504 오류 없이 결과를 받는다.
+    """
+    items, total = db.nearby_accessibility_places(mapx, mapy, category, radius_m=radius)
+    if items:
+        # DB에는 이미 상세 접근성이 같이 적재돼 있다. 추가 공공 API 호출은 없다.
+        pairs = [(item, item.get("accessibility") or {}) for item in items]
+    else:
+        # 최초 구축 전·DB 장애 등 예외 상황만 기존 공공 API로 보조한다.
+        items, total = apis.search_by_location(mapx, mapy, category, radius=radius, rows=scan)
+        items = [it for it in items if it.get("id")]
+        items.sort(key=lambda it: it.get("dist") or 0)
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            accs = list(ex.map(lambda it: apis.accessibility_detail(it["id"]), items))
+        pairs = list(zip(items, accs))
+
     verified = []
-    for it, acc in zip(items, accs):
+    for it, acc in pairs:
         if len(verified) >= want:
             break
         ok, score = _verify_for(acc, needs)
@@ -218,7 +227,7 @@ def _collect_verified(mapx, mapy, category, want, scan, needs, radius=15000):
             "검증항목수": score,
             "검증": "한국관광공사 무장애 여행정보",
         })
-    verified.sort(key=lambda p: p.get("거리_m") or 0)   # 선택은 랜덤, 방문 동선은 가까운 순
+    verified.sort(key=lambda p: p.get("거리_m") or 0)
     return verified, total
 
 def _build_card(r: dict) -> str:
@@ -347,35 +356,31 @@ def _place_from_accessibility(item: dict, acc: dict, needs: str, *, exact: bool 
 
 
 def _recommend_destination(destination: str, needs: str, date: str, origin: str) -> dict:
-    """특정 장소명을 입력했을 때 그 장소의 무장애 상세를 먼저 확인한다."""
-    target_hits = apis.kakao_search(destination, 1)
-    if not target_hits:
-        msg = f"'{destination}' 위치를 찾지 못했어요. 장소명과 지역을 함께 적어 다시 찾아보세요."
-        return {"지역": destination, "요청_니즈": needs or "전체", "안내": msg,
-                "추천_관광지": [], "추천_음식점": [], "추천_숙박": [], "표시카드": msg}
-    target = target_hits[0]
-    candidates, total = apis.search_by_keyword(destination, rows=10)
-    candidates = [candidate for candidate in candidates if candidate.get("id")]
+    """특정 장소명을 입력했을 때 그 장소의 무장애 상세를 먼저 확인한다.
+
+    수동 적재된 DB에서 정확한 장소를 먼저 찾는다. DB에 없을 때만 카카오·관광공사
+    실시간 API를 보조로 사용한다. 어느 경우에도 주변 장소를 입력 장소인 것처럼
+    바꿔 보여주지 않는다.
+    """
+    cached = db.find_accessibility_destination(destination, limit=10)
     query_key = _norm_place_name(destination)
+    matched = None
+    target = None
+    total = len(cached)
 
-    def rank(candidate: dict) -> tuple[int, int]:
-        title_key = _norm_place_name(candidate.get("title", ""))
-        name_score = 2 if title_key == query_key else 1 if (query_key in title_key or title_key in query_key) else 0
-        try:
-            distance = _haversine_m(float(target["y"]), float(target["x"]), float(candidate["mapy"]), float(candidate["mapx"]))
-        except (TypeError, ValueError):
-            distance = 9_999_999
-        return (-name_score, distance)
+    if cached:
+        # title_normalized 정확 일치는 DB 함수가 맨 앞으로 정렬한다.
+        matched = cached[0]
+        title_key = _norm_place_name(matched.get("title", ""))
+        if title_key == query_key:
+            target = {
+                "name": matched.get("title"), "addr": matched.get("addr"),
+                "x": matched.get("mapx"), "y": matched.get("mapy"),
+            }
 
-    candidates.sort(key=rank)
-    matched = candidates[0] if candidates else None
-    exact = False
-    if matched:
-        score, distance = rank(matched)
-        exact = score < 0 and distance <= 3_000
-
-    if matched and exact:
-        acc = apis.accessibility_detail(matched["id"])
+    if matched and target:
+        # DB에는 목록과 상세가 함께 들어 있으므로 공공 API 추가 호출이 없다.
+        acc = matched.get("accessibility") or {}
         place, condition_verified = _place_from_accessibility(matched, acc, needs, exact=True)
         place["거리_m"] = 0
         note = (
@@ -384,20 +389,73 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
             else f"'{place['이름']}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
         )
     else:
-        # 관광공사 무장애 상세과 정확히 연결되지 않은 장소는 검증됐다고 표시하지 않는다.
-        place = {
-            "이름": target["name"],
-            "주소": target.get("addr"),
-            "좌표": {"x": target.get("x"), "y": target.get("y")},
-            "안심포인트": [],
-            "접근성": [],
-            "검증항목수": 0,
-            "검증": "카카오맵 장소 검색 · 무장애 상세 미연결",
-            "목적지상태": "not_verified",
-        }
-        note = f"'{target['name']}'은 찾았지만, 이 장소와 정확히 연결된 공공 접근성 상세 정보는 아직 없어요. 실제 시설은 전화로 확인해 주세요."
+        # DB에 없는 장소만 실시간 보조 검색을 한다.
+        target_hits = apis.kakao_search(destination, 1)
+        if not target_hits:
+            msg = f"'{destination}' 위치를 찾지 못했어요. 장소명과 지역을 함께 적어 다시 찾아보세요."
+            return {"지역": destination, "요청_니즈": needs or "전체", "안내": msg,
+                    "추천_관광지": [], "추천_음식점": [], "추천_숙박": [], "표시카드": msg}
+        target = target_hits[0]
+        candidates, total = apis.search_by_keyword(destination, rows=10)
+        candidates = [candidate for candidate in candidates if candidate.get("id")]
+
+        def rank(candidate: dict) -> tuple[int, int]:
+            title_key = _norm_place_name(candidate.get("title", ""))
+            name_score = 2 if title_key == query_key else 1 if (query_key in title_key or title_key in query_key) else 0
+            try:
+                distance = _haversine_m(float(target["y"]), float(target["x"]), float(candidate["mapy"]), float(candidate["mapx"]))
+            except (TypeError, ValueError):
+                distance = 9_999_999
+            return (-name_score, distance)
+
+        candidates.sort(key=rank)
+        matched = candidates[0] if candidates else None
+        exact = False
+        if matched:
+            score, distance = rank(matched)
+            exact = score < 0 and distance <= 3_000
+
+        if matched and exact:
+            acc = apis.accessibility_detail(matched["id"])
+            db.cache_verified_destination(matched, acc)
+            place, condition_verified = _place_from_accessibility(matched, acc, needs, exact=True)
+            place["거리_m"] = 0
+            note = (
+                f"'{place['이름']}'의 공공 접근성 정보를 확인했어요."
+                if condition_verified
+                else f"'{place['이름']}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
+            )
+        else:
+            # 관광공사 무장애 상세과 정확히 연결되지 않은 장소는 검증됐다고 표시하지 않는다.
+            place = {
+                "이름": target["name"], "주소": target.get("addr"),
+                "좌표": {"x": target.get("x"), "y": target.get("y")},
+                "안심포인트": [], "접근성": [], "검증항목수": 0,
+                "검증": "카카오맵 장소 검색 · 무장애 상세 미연결",
+                "목적지상태": "not_verified",
+            }
+            note = f"'{target['name']}'은 찾았지만, 이 장소와 정확히 연결된 공공 접근성 상세 정보는 아직 없어요. 실제 시설은 전화로 확인해 주세요."
 
     mapx, mapy = place["좌표"].get("x"), place["좌표"].get("y")
+
+    # 장소 상세는 DB에서 읽혔다. 날씨와 출발지/인근역은 서로 의존하지 않으므로
+    # 나란히 시작해 보조 정보가 전체 응답을 오래 붙잡지 않게 한다.
+    weather = {}
+    origin_hits = []
+    nearby_sub = []
+    if mapx and mapy:
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            weather_future = ex.submit(apis.get_weather, mapy, mapx, date or None)
+            if origin:
+                origin_future = ex.submit(apis.kakao_search, origin, 1)
+                origin_hits = origin_future.result()
+            else:
+                subway_future = ex.submit(apis.kakao_nearby, mapx, mapy, code="SW8", radius=8000, size=1)
+                nearby_sub = subway_future.result()
+            weather = weather_future.result()
+    elif origin:
+        origin_hits = apis.kakao_search(origin, 1)
+
     result = {
         "지역": destination,
         "요청_니즈": needs or "전체",
@@ -405,7 +463,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
         "추천_관광지": [place],
         "추천_음식점": [],
         "추천_숙박": [],
-        "여행일_날씨": apis.get_weather(mapy, mapx, date or None) if mapx and mapy else {},
+        "여행일_날씨": weather,
         "안내": note,
         "검색유형": "특정 목적지",
     }
@@ -419,23 +477,23 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
 
     # 출발지 또는 인근 교통거점을 해당 목적지 기준으로 안내한다.
     hubs = []
-    origin_hits = apis.kakao_search(origin, 1) if origin else []
     origin_place = origin_hits[0] if origin_hits else None
     if origin_place:
         hubs.append({"종류": "📌", "이름": origin_place["name"],
                      "거리_m": _haversine_m(float(origin_place["y"]), float(origin_place["x"]), float(mapy), float(mapx)),
                      "x": origin_place["x"], "y": origin_place["y"]})
         result["출발지_지정"] = True
-    elif mapx and mapy:
-        sub = apis.kakao_nearby(mapx, mapy, code="SW8", radius=8000, size=1)
-        if sub:
-            hubs.append({"종류": "🚇 지하철", "이름": sub[0]["name"], "거리_m": sub[0]["dist_m"], "x": sub[0].get("x"), "y": sub[0].get("y")})
+    elif nearby_sub:
+        hubs.append({"종류": "🚇 지하철", "이름": nearby_sub[0]["name"], "거리_m": nearby_sub[0]["dist_m"], "x": nearby_sub[0].get("x"), "y": nearby_sub[0].get("y")})
     if hubs:
         hub = hubs[0]
         result["교통거점"] = hubs
         result["교통거점_기준"] = place["이름"]
         result["출발허브"] = hub["이름"]
-        if hub.get("x") and mapx and mapy:
+        # 출발지를 받은 경우에만 실제 길찾기를 계산한다. 출발지 없이 인근역을
+        # 안내하는 경우에는 차량 길찾기까지 기다릴 이유가 없고, 역 이름·직선거리가
+        # 이동 계획의 첫 판단에 더 직접적이다.
+        if origin_place and hub.get("x") and mapx and mapy:
             leg = apis.get_directions({"x": hub["x"], "y": hub["y"]}, {"x": mapx, "y": mapy})
             if leg.get("거리_m"):
                 place["허브_km"] = round(leg["거리_m"] / 1000, 1)
@@ -494,8 +552,23 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
             cx, cy = float(nxt["좌표"]["x"]), float(nxt["좌표"]["y"])
         spots = ordered
 
-    # 여행일 날씨 (지역 좌표 기준 / mapy=위도, mapx=경도)
-    weather = apis.get_weather(mapy, mapx, date or None)
+    # DB에서 장소 후보를 얻은 뒤, 날씨와 교통허브는 서로 의존하지 않으므로
+    # 병렬로 확인한다. 기본 검색에서는 보조 호출이 핵심 결과를 오래 막지 않는다.
+    support = {"weather": {}, "sub": [], "train": [], "terminal": []}
+    if spots:
+        hx = float(spots[0]["좌표"]["x"]); hy = float(spots[0]["좌표"]["y"])
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            weather_future = ex.submit(apis.get_weather, mapy, mapx, date or None)
+            sub_future = ex.submit(apis.kakao_nearby, hx, hy, code="SW8", radius=8000, size=1)
+            train_future = ex.submit(apis.kakao_nearby, hx, hy, query="기차역", radius=20000, size=5)
+            terminal_future = ex.submit(apis.kakao_nearby, hx, hy, query="버스터미널", radius=20000, size=5)
+            support["weather"] = weather_future.result()
+            support["sub"] = sub_future.result()
+            support["train"] = train_future.result()
+            support["terminal"] = terminal_future.result()
+    else:
+        support["weather"] = apis.get_weather(mapy, mapx, date or None)
+    weather = support["weather"]
 
     n = len(spots) + len(foods) + len(stays)
     if n == 0:
@@ -535,11 +608,12 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
                          "x": origin_place["x"], "y": origin_place["y"]})
             result["출발지_지정"] = True
         else:
-            sub = apis.kakao_nearby(hx, hy, code="SW8", radius=8000, size=1)
+            # 위에서 이미 나란히 받은 결과를 재사용한다.
+            sub = support["sub"]
             if sub: hubs.append({"종류": "🚇 지하철", "이름": sub[0]["name"], "거리_m": sub[0]["dist_m"], "x": sub[0].get("x"), "y": sub[0].get("y")})
-            tr = _pick_transport(apis.kakao_nearby(hx, hy, query="기차역", radius=20000, size=5), "train")
+            tr = _pick_transport(support["train"], "train")
             if tr: hubs.append({"종류": "🚆 기차역", "이름": tr["name"], "거리_m": tr["dist_m"], "전화": tr.get("phone"), "x": tr.get("x"), "y": tr.get("y")})
-            te = _pick_transport(apis.kakao_nearby(hx, hy, query="버스터미널", radius=20000, size=5), "terminal")
+            te = _pick_transport(support["terminal"], "terminal")
             if te: hubs.append({"종류": "🚌 터미널", "이름": te["name"], "거리_m": te["dist_m"], "x": te.get("x"), "y": te.get("y")})
         if hubs:
             hubs.sort(key=lambda h: h.get("거리_m") or 9_999_999)   # 가장 가까운 허브가 코스 출발점
@@ -548,7 +622,7 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
             result["출발허브"] = hubs[0]["이름"]
             # 출발 허브 → 각 관광지 '가는 법'(거리·시간) — 카카오 길찾기(data.go.kr 한도 무관)
             h0 = hubs[0]
-            if h0.get("x"):
+            if origin_place and h0.get("x"):
                 hub_xy = {"x": h0["x"], "y": h0["y"]}
                 def _hubleg(p):
                     d = apis.get_directions(hub_xy, p["좌표"])
@@ -573,7 +647,7 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
             result["수유실"] = rooms[:5]
 
     # 코스 동선 (관광지 간 이동: 거리·시간·택시요금) — 카카오 길찾기 (data.go.kr 한도와 무관)
-    if len(spots) >= 2:
+    if origin_place and len(spots) >= 2:
         pairs = list(zip(spots, spots[1:]))
         def _leg(pair):
             a, b = pair
@@ -732,3 +806,6 @@ if __name__ == "__main__":
         # --http(원격 배포) / 기본 stdio(로컬). 배포 환경(PORT 존재)이면 자동 http.
         transport = "streamable-http" if ("--http" in sys.argv or os.environ.get("PORT")) else "stdio"
         mcp.run(transport=transport)
+
+
+
