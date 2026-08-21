@@ -11,6 +11,7 @@
 | 항목 | 상태 |
 | --- | --- |
 | 앱인토스 심사 | 첫 출시 검토 요청 제출 완료 |
+| 보완 번들 | 공식 체크리스트 보완 항목을 모두 반영해 대기 중 |
 | 운영 API | `https://clearroute-api-production.up.railway.app` |
 | 데이터 | Supabase에 전국 무장애 장소 4,311곳 적재 |
 | 로그인 | 없음. 저장과 설정은 기기 안에만 보관 |
@@ -31,7 +32,7 @@
 | `backend/app/` | FastAPI 진입점과 공개 API 라우트 |
 | `backend/legacy/` | 추천 엔진, 공공 API 래퍼, Supabase 조회 |
 | `backend/scripts/` | 운영 점검과 데이터 갱신 도구 |
-| `scripts/` | 화면 간격 검사, 저장 흐름 검사, 릴리스 환경 검증 |
+| `scripts/` | 화면 간격, 저장 흐름, 진입 경로, 콘솔 오류, 릴리스 환경 검증 |
 | `docs/` | 운영 가이드, 정책, 검토 기록 |
 
 ## 빠른 시작
@@ -58,6 +59,8 @@ npm run typecheck
 npm run lint
 node scripts/audit-spacing.mjs
 node scripts/check-saved-flow.mjs
+node scripts/check-entry-routes.mjs
+node scripts/check-console-clean.mjs
 cd backend && for f in tests/*.py; do python "$f"; done
 python scripts/smoke_release_api.py
 ```
@@ -96,5 +99,8 @@ railway up --service clearroute-api --path-as-root .
 | [운영 가이드](docs/운영_가이드_수정_업데이트_배포.md) | 수정, 검증, 배포, 데이터 갱신, 문제 해결 |
 | [AI 인계 문서](docs/AI_HANDOFF.md) | 프로젝트 맥락과 인수인계 메모 |
 | [출시 전 전수검토](docs/출시_전_전수검토_20260821.md) | 출시 직전 검증 결과 |
+| [공식 체크리스트 대조](docs/공식_비게임_체크리스트_대조_20260821.md) | 비게임 출시 가이드 항목별 판정 |
+| [반려 대비 보완 번들](docs/반려대비_보완번들_안내.md) | 보완 내용과 재제출 절차 |
+| [보완 구현 사양](docs/보완_구현_사양_정리.md) | 식별키·라우팅·모달·공유 구현 기준 |
 | [콘솔 규정](docs/앱인토스_콘솔_규정.md) | 앱인토스 정책과 제약 |
 | [제품과 수익화](docs/PRODUCT_AND_REVENUE.md) | 제품 정의와 향후 수익화 방향 |

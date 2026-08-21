@@ -14,11 +14,17 @@
 }
 html {
   background: #f7f9fb;
+  /* 지도처럼 확대가 필요한 화면이 앱 안에 없으므로 제스처 확대와 축소를 차단한다.
+     지도는 외부 앱으로 열리기 때문에 이 설정의 영향을 받지 않는다. */
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 body {
   margin: 0;
   min-width: 0;
   min-height: 100dvh;
+  touch-action: pan-x pan-y;
 }
 button,
 input {

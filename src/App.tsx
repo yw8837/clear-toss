@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialog } from "@toss/tds-mobile";
 import { recommendTrip } from "./lib/api";
 import { sortByDetails } from "./lib/detail";
-import { openExternal, shareText } from "./lib/platform";
+import { resolveEntryPath } from "./lib/entry";
+import {
+  openExternal,
+  readInitialSchemeUrl,
+  shareText,
+} from "./lib/platform";
+import { ensureUserKey } from "./lib/user-key";
 import {
   loadProfile,
   loadSavedRoutes,
@@ -108,6 +115,7 @@ function BrandMark() {
 }
 
 export default function App() {
+  const { openConfirm } = useDialog();
   const [tab, setTab] = useState<Tab>("home");
   const [reportOpen, setReportOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
@@ -287,11 +295,18 @@ export default function App() {
     }
   }
 
-  function removeSaved(id: string) {
+  async function removeSaved(id: string) {
     const target = saved.find((item) => item.id === id);
     if (!target) return;
     const label = target.result.지역 || target.request.region || "저장한 여행";
-    if (!window.confirm(`${label} 정보를 삭제할까요?`)) return;
+    // 사용자 확인은 브라우저 기본 창 대신 TDS 모달로 받는다.
+    const confirmed = await openConfirm({
+      title: `${label} 정보를 지울까요?`,
+      description: "지우면 저장 목록에서 바로 없어져요.",
+      confirmButton: "지우기",
+      cancelButton: "닫기",
+    });
+    if (!confirmed) return;
 
     const next = saved.filter((item) => item.id !== id);
     setSaved(next);
@@ -326,6 +341,36 @@ export default function App() {
     const timer = window.setTimeout(() => setMessage(""), 4000);
     return () => window.clearTimeout(timer);
   }, [message]);
+
+  // 앱을 여는 순간 사용자 식별키를 확보하고, 진입 경로에 맞는 화면을 열어 준다.
+  useEffect(() => {
+    let alive = true;
+
+    void ensureUserKey();
+
+    void (async () => {
+      const schemeUrl = await readInitialSchemeUrl();
+      if (!alive) return;
+      const entry = resolveEntryPath(schemeUrl);
+      if (entry === null) return;
+
+      if (entry === "check") {
+        setSavedView(false);
+        setTab("check");
+        return;
+      }
+      if (entry === "report") {
+        setTab("home");
+        setReportOpen(true);
+        return;
+      }
+      setTab("about");
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <main className="cr-app">

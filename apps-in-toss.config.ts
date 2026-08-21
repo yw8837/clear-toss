@@ -40,6 +40,14 @@ const config: ClearRouteConfig = {
       build: 'vite build',
     },
   },
+  // 서비스에 필요 없는 웹뷰 제스처를 줄여 화면 동작을 예측 가능하게 만든다.
+  webView: {
+    bounces: false,
+    pullToRefreshEnabled: false,
+    overScrollMode: 'never',
+    allowsInlineMediaPlayback: false,
+    mediaPlaybackRequiresUserAction: true,
+  },
   permissions: [],
   outdir: 'dist',
 };

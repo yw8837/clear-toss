@@ -1,0 +1,74 @@
+/** 진입 경로를 해석해 첫 화면을 정한다.
+ *
+ * 앱인토스 콘솔의 주요 기능은 `intoss://clearroute/{경로}` 주소로 등록한다.
+ * 출시 전 테스트는 `intoss-private://appsintoss/{경로}?_deploymentId=...` 형태를 쓴다.
+ * 일반 웹 브라우저에서는 `/경로` 또는 `?screen=경로`로 같은 화면을 열 수 있어
+ * 플랫폼이 바뀌어도 화면 코드는 그대로 쓸 수 있다.
+ */
+
+/** 콘솔 주요 기능으로 등록할 수 있는 진입 경로다. */
+export const ENTRY_PATHS = ["check", "report", "guide"] as const;
+
+export type EntryPath = (typeof ENTRY_PATHS)[number];
+
+/** 앱인토스 콘솔 주요 기능 URL에 그대로 입력할 값이다. */
+export const FEATURE_URLS: Record<EntryPath, string> = {
+  check: "intoss://clearroute/check",
+  report: "intoss://clearroute/report",
+  guide: "intoss://clearroute/guide",
+};
+
+function isEntryPath(value: string): value is EntryPath {
+  return (ENTRY_PATHS as readonly string[]).includes(value);
+}
+
+/** 스킴·URL 문자열에서 첫 경로 조각을 뽑는다. */
+function readPathSegment(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  // intoss://clearroute/check 또는 intoss-private://appsintoss/check?_deploymentId=...
+  const schemeMatch = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)(\/[^?#]*)?/i.exec(
+    trimmed,
+  );
+  if (schemeMatch) {
+    const path = schemeMatch[2] ?? "";
+    const segments = path.split("/").filter(Boolean);
+    if (segments.length > 0) return decodeURIComponent(segments[0]);
+
+    // 경로가 없으면 screen 쿼리를 확인한다.
+    const queryIndex = trimmed.indexOf("?");
+    if (queryIndex >= 0) {
+      const params = new URLSearchParams(trimmed.slice(queryIndex + 1));
+      return (params.get("screen") ?? "").trim();
+    }
+    return "";
+  }
+
+  // 일반 웹 경로: /check 또는 check
+  const segments = trimmed.split("?")[0].split("/").filter(Boolean);
+  return segments.length > 0 ? decodeURIComponent(segments[0]) : "";
+}
+
+/** 문자열 하나를 진입 경로로 해석한다. 해석할 수 없으면 null이다. */
+export function parseEntryPath(raw: string | null | undefined): EntryPath | null {
+  if (!raw) return null;
+  const segment = readPathSegment(raw).toLowerCase();
+  return isEntryPath(segment) ? segment : null;
+}
+
+/** 현재 실행 환경에서 진입 경로를 찾는다. */
+export function resolveEntryPath(schemeUrl?: string | null): EntryPath | null {
+  const fromScheme = parseEntryPath(schemeUrl);
+  if (fromScheme) return fromScheme;
+
+  if (typeof window === "undefined") return null;
+
+  const { pathname, search } = window.location;
+  const fromQuery = parseEntryPath(
+    new URLSearchParams(search).get("screen"),
+  );
+  if (fromQuery) return fromQuery;
+
+  return parseEntryPath(pathname);
+}

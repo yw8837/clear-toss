@@ -49,7 +49,12 @@ await page.addInitScript((routes) => {
   );
 }, savedFixture);
 
-page.on("dialog", (dialog) => dialog.accept());
+// 삭제 확인은 TDS 모달로 받는다. 브라우저 기본 대화상자가 뜨면 즉시 실패로 본다.
+let nativeDialogSeen = false;
+page.on("dialog", (dialog) => {
+  nativeDialogSeen = true;
+  void dialog.dismiss();
+});
 
 await page.goto(BASE, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "내 정보와 앱 설정 보기" }).click();
@@ -76,6 +81,18 @@ await page.waitForTimeout(300);
 const before = await page.locator(".saved-item").count();
 await page.locator(".saved-delete").first().click();
 await page.waitForTimeout(400);
+
+// TDS 확인 모달이 나타나는지 확인한 뒤 지우기를 누른다.
+const confirmButton = page.getByRole("button", { name: "지우기" });
+const modalShown = (await confirmButton.count()) > 0;
+if (modalShown) {
+  await page.screenshot({
+    path: `${OUT}/03a_delete_modal.png`,
+    fullPage: true,
+  });
+  await confirmButton.first().click();
+  await page.waitForTimeout(400);
+}
 const after = await page.locator(".saved-item").count();
 console.log(`삭제 확인: ${before}건 → ${after}건`);
 await page.screenshot({ path: `${OUT}/03_after_delete.png`, fullPage: true });
@@ -92,8 +109,18 @@ if (hasSearchHeading || !hasResult) {
   console.log("실패: 저장한 여행을 열었을 때 결과만 보여야 합니다.");
   process.exit(1);
 }
+if (!modalShown) {
+  console.log("실패: 삭제 확인 모달이 뜨지 않았습니다.");
+  process.exit(1);
+}
+if (nativeDialogSeen) {
+  console.log("실패: 브라우저 기본 확인창이 사용됐습니다.");
+  process.exit(1);
+}
 if (after !== before - 1) {
   console.log("실패: 저장 삭제가 반영되지 않았습니다.");
   process.exit(1);
 }
-console.log("통과: 저장 여행 바로 보기와 삭제가 정상 동작합니다.");
+console.log(
+  "통과: 저장 여행 바로 보기와 TDS 모달 기반 삭제가 정상 동작합니다.",
+);
