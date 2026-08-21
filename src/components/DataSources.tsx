@@ -72,7 +72,7 @@ export default function DataSources({ onBack, onReport }: Props) {
         클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
       </p>
       <button type="button" className="text-link back-link" onClick={onBack}>
-        내 정보으로 돌아가기
+        내 정보로 돌아가기
       </button>
     </section>
   );

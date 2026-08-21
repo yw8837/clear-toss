@@ -14,7 +14,7 @@
   max-width: 560px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 20px 18px calc(104px + env(safe-area-inset-bottom));
+  padding: 20px 18px calc(148px + env(safe-area-inset-bottom));
   color: var(--ink);
   background: linear-gradient(160deg, #f8fbfd 0%, #f2f6f8 66%, #eef4f1 100%);
 }
@@ -78,7 +78,7 @@
   padding: 47px 4px 31px;
 }
 .kicker {
-  margin: 0 0 9px;
+  margin: 0 0 12px;
   color: var(--blue);
   font-size: 10px;
   letter-spacing: 1.25px;
@@ -128,7 +128,7 @@ label {
   font-weight: 750;
   letter-spacing: -0.2px;
   line-height: 1.45;
-  margin: 20px 0 0;
+  margin: 24px 0 0;
 }
 input {
   width: 100%;
@@ -136,10 +136,16 @@ input {
   border-radius: 14px;
   background: #f8fafb;
   padding: 15px 14px;
-  margin-top: 10px;
+  margin-top: 12px;
   color: var(--ink);
   font-size: 16px;
   min-height: 56px;
+}
+.region-search-row {
+  margin-top: 12px;
+}
+.region-search-row input {
+  margin-top: 0;
 }
 input:focus,
 textarea:focus {
@@ -150,7 +156,8 @@ textarea:focus {
 .row-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
+  margin-top: 4px;
 }
 .main-cta {
   width: 100%;
@@ -820,8 +827,8 @@ body:has(input:focus, textarea:focus) .bottom-nav {
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 10px;
+  margin-top: 14px;
 }
 .chip {
   min-height: 44px;
@@ -980,7 +987,7 @@ body:has(input:focus, textarea:focus) .bottom-nav {
   margin: 0;
 }
 .settings-card p {
-  margin-top: 7px;
+  margin-top: 10px;
 }
 .settings-card .outline-button {
   width: 100%;
@@ -1044,13 +1051,19 @@ body:has(input:focus, textarea:focus) .bottom-nav {
   padding: 0;
 }
 .source-list li {
-  padding: 12px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--line);
+}
+.source-list li + li {
+  margin-top: 10px;
+}
+.data-page .kicker {
+  margin-bottom: 14px;
 }
 .source-list b {
   display: block;
   font-size: 13px;
-  margin-bottom: 4px;
+  margin-bottom: 7px;
 }
 .source-list span {
   font-size: 12px;

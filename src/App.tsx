@@ -10,6 +10,7 @@ import {
 } from "./lib/storage";
 import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
+import { searchReportLocations, type ReportLocation } from "./lib/api";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
 import {
@@ -125,6 +126,9 @@ export default function App() {
   const [error, setError] = useState("");
 
   const regionInputRef = useRef<HTMLInputElement>(null);
+  const [placeResults, setPlaceResults] = useState<ReportLocation[]>([]);
+  const [placeLoading, setPlaceLoading] = useState(false);
+  const [placeNotice, setPlaceNotice] = useState("");
 
   const trip = response?.data;
   const coverage: Coverage = response?.meta.coverage ?? "ok";
@@ -185,6 +189,37 @@ export default function App() {
       need: request.needs,
       details,
     });
+  }
+
+  async function findPlace() {
+    const query = request.region.trim();
+    if (query.length < 2) {
+      setPlaceNotice("가실 곳을 두 글자 이상 적어 주세요.");
+      setPlaceResults([]);
+      regionInputRef.current?.focus();
+      return;
+    }
+
+    setPlaceLoading(true);
+    setPlaceNotice("");
+    try {
+      const found = await searchReportLocations(query);
+      setPlaceResults(found);
+      if (!found.length) {
+        setPlaceNotice("찾은 결과가 없어요. 적은 그대로 바로 알아볼 수도 있어요.");
+      }
+    } catch {
+      setPlaceNotice("지금은 장소를 찾지 못했어요. 적은 그대로 알아보기를 눌러 주세요.");
+      setPlaceResults([]);
+    } finally {
+      setPlaceLoading(false);
+    }
+  }
+
+  function choosePlace(place: ReportLocation) {
+    setRequest((prev) => ({ ...prev, region: place.name }));
+    setPlaceResults([]);
+    setPlaceNotice("");
   }
 
   async function search(event: React.FormEvent) {
@@ -355,18 +390,47 @@ export default function App() {
           <section className="search-panel" aria-labelledby="search-heading">
             <h1 id="search-heading">어디 가시나요?</h1>
             <form onSubmit={search}>
-              <label className="field">
+              <label className="field" htmlFor="region-input">
                 가실 곳
+              </label>
+              <div className="location-search-row region-search-row">
                 <input
+                  id="region-input"
                   ref={regionInputRef}
                   value={request.region}
-                  onChange={(event) =>
-                    setRequest({ ...request, region: event.target.value })
-                  }
+                  onChange={(event) => {
+                    setRequest({ ...request, region: event.target.value });
+                    setPlaceResults([]);
+                    setPlaceNotice("");
+                  }}
                   placeholder="예: 강릉, 해운대, 국립중앙박물관"
                   maxLength={80}
                 />
-              </label>
+                <button
+                  type="button"
+                  className="location-search-button"
+                  onClick={() => void findPlace()}
+                  disabled={placeLoading}
+                >
+                  {placeLoading ? "찾는 중" : "찾기"}
+                </button>
+              </div>
+              <p className="field-help">
+                장소 이름을 적고 찾기를 누르면 정확한 곳을 고를 수 있어요.
+              </p>
+              {placeNotice && <p className="location-error">{placeNotice}</p>}
+              {placeResults.length > 0 && (
+                <ul className="location-results" aria-label="가실 곳 검색 결과">
+                  {placeResults.map((place) => (
+                    <li key={`${place.name}-${place.x}-${place.y}`}>
+                      <button type="button" onClick={() => choosePlace(place)}>
+                        <b>{place.name}</b>
+                        <span>{place.address}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="row-fields">
                 <label className="field">
                   가시는 날
@@ -677,7 +741,7 @@ export default function App() {
           [
             ["home", "홈"],
             ["check", "알아보기"],
-            ["info", "내 정보"],
+            ["info", "앱 정보"],
           ] as const
         ).map(([id, label]) => (
           <button
