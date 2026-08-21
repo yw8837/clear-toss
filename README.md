@@ -1,48 +1,100 @@
-# 클리어루트 · 앱인토스 독립 패키지
+# 클리어루트 · 장벽 없는 여행 도우미
 
-> **갈 수 있는 여행만, 클리어루트.** 공공데이터에 근거한 무장애 여행 코스 미니앱입니다.
+> 내가 갈 여행지, 얼마나 편한지 미리 알아봐요.
 
-이 폴더는 특정 AI 도구나 호스팅에 종속되지 않습니다. 공식 앱인토스 WebView SDK는 플랫폼 어댑터로만 사용하고, 화면·도메인 모델·REST API는 표준 React/TypeScript와 FastAPI로 구성했습니다.
+클리어루트는 휠체어를 타거나 유모차를 끌거나 어르신과 함께 이동하는 사람을 위한 앱인토스 미니앱입니다. 가려는 곳의 경사로와 엘리베이터, 장애인 화장실과 주차구역을 방문 전에 확인하고, 그 지역에서 이용할 수 있는 장애인콜택시와 방문일 날씨를 함께 안내합니다. 정보는 공공데이터를 근거로 하며, 확인되지 않은 항목은 임의로 채우지 않고 정보 없음으로 표시합니다.
 
-## 구조
+이 저장소는 특정 AI 도구나 특정 개발 환경에 종속되지 않습니다. GitHub와 Railway, 앱인토스 콘솔만 있으면 누구나 수정과 배포를 이어서 진행할 수 있습니다.
+
+## 현재 상태
+
+| 항목 | 상태 |
+| --- | --- |
+| 앱인토스 심사 | 첫 출시 검토 요청 제출 완료 |
+| 운영 API | `https://clearroute-api-production.up.railway.app` |
+| 데이터 | Supabase에 전국 무장애 장소 4,311곳 적재 |
+| 로그인 | 없음. 저장과 설정은 기기 안에만 보관 |
+| 광고와 결제 | 미적용 |
+
+## 기술 구성
+
+프런트엔드는 React 18과 TypeScript, Vite로 만들고 앱인토스 WebView SDK를 플랫폼 어댑터로만 사용합니다. 백엔드는 Python FastAPI이며 Docker 이미지로 Railway에 배포합니다. 데이터는 Supabase(PostgreSQL)를 우선 조회하고, 필요한 경우 한국관광공사와 행정안전부, 보건복지부, 기상청, 카카오맵 API를 호출합니다.
+
+## 폴더 구조
 
 | 경로 | 역할 |
-|---|---|
-| `src/` | 앱인토스와 일반 웹뷰에서 재사용 가능한 React UI·API 클라이언트 |
-| `backend/app/` | 독립 REST API 경계와 CORS·상태 점검 |
-| `backend/legacy/` | 기존 공공데이터 기반 클리어루트 추천 엔진의 복사본 |
-| `apps-in-toss.config.ts` | 앱인토스 전용 설정. 이 파일을 제외한 코드에는 플랫폼 결합을 최소화 |
-| `docs/` | 출시 체크리스트, 수익화 결정, 다른 AI 인수 안내 |
+| --- | --- |
+| `src/App.tsx` | 화면 흐름 전체. 탭, 검색, 결과, 저장, 제보 연결 |
+| `src/App.css` | 전체 스타일. 간격과 글자 크기 조정 지점 |
+| `src/components/` | 제보 시트, 내 정보, 앱 정보 화면 |
+| `src/lib/` | API 호출, 기기 저장소, 정렬 유틸 |
+| `backend/app/` | FastAPI 진입점과 공개 API 라우트 |
+| `backend/legacy/` | 추천 엔진, 공공 API 래퍼, Supabase 조회 |
+| `backend/scripts/` | 운영 점검과 데이터 갱신 도구 |
+| `scripts/` | 화면 간격 검사, 저장 흐름 검사, 릴리스 환경 검증 |
+| `docs/` | 운영 가이드, 정책, 검토 기록 |
 
 ## 빠른 시작
 
-```powershell
+```bash
 npm install
-Copy-Item .env.example .env.local
 npm run dev
 ```
 
-`VITE_API_BASE_URL`을 비워두면 앱은 안전한 로컬 미리보기로 동작합니다. 실제 공공데이터를 사용하려면 `backend/.env.example`을 `backend/.env`로 복사하여 서버 키를 설정하고, 프런트엔드의 `VITE_API_BASE_URL=http://localhost:8080`을 설정하세요.
+백엔드를 함께 띄우려면 다음과 같이 실행하고, 프런트엔드에 `VITE_API_BASE_URL=http://localhost:8000`을 지정합니다.
 
 ```bash
 cd backend
-python -m venv .venv
-# Windows: .venv\\Scripts\\Activate.ps1 / macOS·Linux: source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8080
+uvicorn app.main:app --reload --port 8000
 ```
 
-## 앱인토스 빌드
+## 검증
 
-1. 앱인토스 콘솔에서 비게임 앱을 등록하고 **변경 불가한 `appName`**을 확정합니다.
-2. `apps-in-toss.config.ts`의 `appName`, `displayName`, `icon`을 콘솔 값과 같게 설정합니다.
-3. `npm run build`로 `.ait` 번들을 생성합니다.
-4. 샌드박스와 토스앱에서 테스트 후 콘솔의 출시 관리에서 검수를 요청합니다.
+화면이나 기능을 수정한 뒤에는 아래 검사를 통과시켜야 합니다. 간격 검사는 360·390·430픽셀 세 가지 폭에서 텍스트 겹침과 좁은 간격을 자동으로 찾아냅니다.
+
+```bash
+npm run typecheck
+npm run lint
+node scripts/audit-spacing.mjs
+node scripts/check-saved-flow.mjs
+cd backend && for f in tests/*.py; do python "$f"; done
+python scripts/smoke_release_api.py
+```
+
+## 배포
+
+앱 번들은 운영 API 주소를 지정해 빌드합니다. 결과물 `clearroute.ait`를 앱인토스 콘솔에 새 버전으로 등록합니다.
+
+```bash
+VITE_API_BASE_URL=https://clearroute-api-production.up.railway.app \
+VITE_ALLOW_DEMO=false \
+npm run build
+```
+
+백엔드는 반드시 `backend` 폴더에서 배포합니다. 저장소 루트에서 실행하면 프런트엔드 빌드로 잘못 인식되어 실패합니다.
+
+```bash
+cd backend
+railway up --service clearroute-api --path-as-root .
+```
+
+자세한 절차와 문제 해결은 **[운영 가이드](docs/운영_가이드_수정_업데이트_배포.md)**에 정리돼 있습니다.
 
 ## 보안 원칙
 
-- `DATA_KEY`, `KAKAO_KEY`, `SUPABASE_PW`와 같은 비밀 값은 오직 `backend/.env` 또는 배포 환경변수에 둡니다.
-- `.env`는 Git에 커밋하지 않습니다.
-- 이 앱은 사용자에게 "100% 보장"을 약속하지 않고, 확인 근거·출처·갱신 상태와 방문 전 재확인 안내를 제공합니다.
+모든 인증값은 환경변수로만 다루며 코드에 직접 적지 않습니다. `.env` 파일은 커밋하지 않습니다. 과거 커밋 이력에 노출된 적이 있는 `DATA_KEY`, `KAKAO_KEY`, `SOOYU_KEY`, `SUPABASE_PW`는 재발급 후 Railway 환경변수를 교체해야 합니다.
 
-공식 문서와 운영 순서는 `docs/RELEASE_CHECKLIST.md`에서 확인하세요.
+## 운영 원칙
+
+앱은 완벽한 접근성을 보장한다고 말하지 않습니다. 확인된 항목과 확인되지 않은 항목을 구분해 보여 주고, 방문 전 재확인을 권합니다. 사용자 제보는 검수를 거치기 전까지 다른 사용자에게 공개되지 않습니다.
+
+## 문서
+
+| 문서 | 내용 |
+| --- | --- |
+| [운영 가이드](docs/운영_가이드_수정_업데이트_배포.md) | 수정, 검증, 배포, 데이터 갱신, 문제 해결 |
+| [AI 인계 문서](docs/AI_HANDOFF.md) | 프로젝트 맥락과 인수인계 메모 |
+| [출시 전 전수검토](docs/출시_전_전수검토_20260821.md) | 출시 직전 검증 결과 |
+| [콘솔 규정](docs/앱인토스_콘솔_규정.md) | 앱인토스 정책과 제약 |
+| [제품과 수익화](docs/PRODUCT_AND_REVENUE.md) | 제품 정의와 향후 수익화 방향 |
