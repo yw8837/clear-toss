@@ -13,7 +13,6 @@ interface Props {
   onChangeOrigin: (origin: string) => void;
   onOpenCheck: () => void;
   onSelectSaved: (item: SavedRoute) => void;
-  onOpenSources: () => void;
 }
 
 function dateLabel(value?: string) {
@@ -29,7 +28,6 @@ export default function DataInfo({
   onChangeOrigin,
   onOpenCheck,
   onSelectSaved,
-  onOpenSources,
 }: Props) {
   return (
     <section className="data-page profile-page">
@@ -108,9 +106,6 @@ export default function DataInfo({
           <b>한국어</b>
         </div>
         <p>다국어 서비스는 번역 검수 후 순서대로 지원할 예정이에요.</p>
-        <button type="button" className="outline-button" onClick={onOpenSources}>
-          데이터 출처와 운영 원칙
-        </button>
       </section>
     </section>
   );

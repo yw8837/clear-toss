@@ -27,7 +27,7 @@ import {
 } from "./types";
 import "./App.css";
 
-type Tab = "home" | "check" | "info";
+type Tab = "home" | "check" | "about" | "profile";
 type Trust = "verified" | "partial" | "unknown";
 
 const initial = loadProfile();
@@ -110,7 +110,6 @@ function BrandMark() {
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [reportOpen, setReportOpen] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
     region: initial.region,
@@ -298,12 +297,10 @@ export default function App() {
         placeCount: item.result.추천_관광지?.length ?? 0,
       },
     });
-    setSourcesOpen(false);
     setTab("check");
   }
 
   function startCheck() {
-    setSourcesOpen(false);
     setTab("check");
     window.requestAnimationFrame(() => regionInputRef.current?.focus());
   }
@@ -327,10 +324,7 @@ export default function App() {
         <button
           type="button"
           className="profile-shortcut"
-          onClick={() => {
-            setSourcesOpen(false);
-            setTab("info");
-          }}
+          onClick={() => setTab("profile")}
           aria-label="내 정보와 앱 설정 보기"
         >
           내 정보
@@ -717,31 +711,28 @@ export default function App() {
         </>
       )}
 
-      {tab === "info" &&
-        (sourcesOpen ? (
-          <DataSources
-            onBack={() => setSourcesOpen(false)}
-            onReport={() => setReportOpen(true)}
-          />
-        ) : (
-          <DataInfo
-            need={request.needs}
-            origin={request.origin ?? ""}
-            saved={saved}
-            onChooseNeed={chooseNeed}
-            onChangeOrigin={changeDefaultOrigin}
-            onOpenCheck={startCheck}
-            onSelectSaved={chooseSaved}
-            onOpenSources={() => setSourcesOpen(true)}
-          />
-        ))}
+      {tab === "profile" && (
+        <DataInfo
+          need={request.needs}
+          origin={request.origin ?? ""}
+          saved={saved}
+          onChooseNeed={chooseNeed}
+          onChangeOrigin={changeDefaultOrigin}
+          onOpenCheck={startCheck}
+          onSelectSaved={chooseSaved}
+        />
+      )}
+
+      {tab === "about" && (
+        <DataSources onReport={() => setReportOpen(true)} />
+      )}
 
       <nav className="bottom-nav" aria-label="주요 메뉴">
         {(
           [
             ["home", "홈"],
             ["check", "알아보기"],
-            ["info", "앱 정보"],
+            ["about", "앱 정보"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -749,10 +740,7 @@ export default function App() {
             type="button"
             className={tab === id ? "active" : ""}
             aria-current={tab === id ? "page" : undefined}
-            onClick={() => {
-              if (id === "info") setSourcesOpen(false);
-              setTab(id);
-            }}
+            onClick={() => setTab(id)}
           >
             {label}
           </button>

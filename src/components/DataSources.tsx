@@ -26,11 +26,10 @@ const SOURCES = [
 ];
 
 interface Props {
-  onBack: () => void;
   onReport: () => void;
 }
 
-export default function DataSources({ onBack, onReport }: Props) {
+export default function DataSources({ onReport }: Props) {
   return (
     <section className="data-page sources-page">
       <p className="kicker">DATA &amp; POLICY</p>
@@ -71,9 +70,6 @@ export default function DataSources({ onBack, onReport }: Props) {
         <br />
         클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
       </p>
-      <button type="button" className="text-link back-link" onClick={onBack}>
-        내 정보로 돌아가기
-      </button>
     </section>
   );
 }

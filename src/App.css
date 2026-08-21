@@ -577,15 +577,16 @@ textarea:focus {
   background: transparent;
   min-height: 44px;
   color: var(--muted-strong);
-  font-size: 12px;
-  padding: 6px 9px;
+  font-size: 15px;
+  letter-spacing: -0.2px;
+  padding: 8px 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
 }
 .bottom-nav button {
-  font-weight: 700;
+  font-weight: 750;
 }
 .bottom-nav button.active {
   color: var(--ink);

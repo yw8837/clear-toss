@@ -13,10 +13,7 @@ const STEPS = [
     actions: [{ text: "알아보기" }, { text: "직접 고르기", optional: true }],
   },
   { name: "앱정보", actions: [{ text: "앱 정보" }] },
-  {
-    name: "앱정보-출처",
-    actions: [{ text: "앱 정보" }, { text: "데이터 출처와 운영 원칙" }],
-  },
+  { name: "내정보", actions: [{ text: "내 정보와 앱 설정 보기" }] },
 ];
 
 async function collect(page) {
