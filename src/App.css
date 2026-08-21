@@ -124,26 +124,33 @@
 }
 label {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 750;
   letter-spacing: -0.2px;
-  margin: 14px 0 7px;
+  line-height: 1.45;
+  margin: 20px 0 0;
 }
 input {
   width: 100%;
   border: 1px solid #e3e8ed;
-  border-radius: 13px;
+  border-radius: 14px;
   background: #f8fafb;
-  padding: 13px 12px;
-  margin-top: 7px;
+  padding: 15px 14px;
+  margin-top: 10px;
   color: var(--ink);
-  font-size: 15px;
-  min-height: 47px;
+  font-size: 16px;
+  min-height: 56px;
+}
+input:focus,
+textarea:focus {
+  outline: 3px solid rgba(111, 164, 240, 0.32);
+  outline-offset: 1px;
+  border-color: #7caefa;
 }
 .row-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 .main-cta {
   width: 100%;
@@ -178,16 +185,28 @@ input {
 }
 .principle-strip {
   display: flex;
-  gap: 14px;
-  padding: 26px 5px 0;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #dbe9e2;
+  border-radius: 17px;
+  background: rgba(234, 248, 240, 0.72);
 }
 .principle-strip > span {
-  font-family: Georgia, serif;
-  font-size: 30px;
-  color: #aac0b5;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: #2f8b6e;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
 }
 .principle-strip p {
-  margin: 2px 0;
+  margin: 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
@@ -256,30 +275,29 @@ input {
 .feature-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 24px;
+  gap: 12px;
+  margin-top: 26px;
 }
 .feature-grid article {
+  display: flex;
+  min-height: 154px;
+  flex-direction: column;
+  justify-content: center;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(226, 233, 238, 0.9);
   border-radius: 18px;
-  padding: 16px 14px;
-}
-.feature-icon {
-  display: block;
-  font-size: 22px;
-  line-height: 1;
-  margin-bottom: 10px;
+  padding: 20px 16px;
 }
 .feature-grid h2 {
-  font-size: 14px;
-  letter-spacing: -0.5px;
-  margin: 0 0 6px;
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: -0.65px;
+  margin: 0 0 9px;
 }
 .feature-grid p {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--muted);
 }
 
@@ -566,6 +584,12 @@ input {
   color: var(--ink);
   font-weight: 800;
 }
+/* 입력 중에는 가상 키보드와 하단 탭이 내용을 가리지 않게 한다. */
+body:has(input:focus, textarea:focus) .bottom-nav {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 18px);
+}
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -678,51 +702,58 @@ input {
   margin: 0;
 }
 .sheet-lead {
-  margin: 10px 0 6px;
-  font-size: 13px;
-  line-height: 1.6;
+  margin: 12px 0 2px;
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--muted);
 }
-.field {
+.report-sheet .field {
   display: block;
-  margin-top: 16px;
+  margin-top: 22px;
+}
+.field-help {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
 }
 .field textarea {
   width: 100%;
-  margin-top: 7px;
-  padding: 12px;
+  min-height: 112px;
+  margin-top: 10px;
+  padding: 14px;
   border: 1px solid #e3e8ed;
-  border-radius: 13px;
+  border-radius: 14px;
   background: #f8fafb;
   color: var(--ink);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.6;
   resize: vertical;
 }
 .chip-field {
-  margin: 18px 0 0;
+  margin: 24px 0 0;
   padding: 0;
   border: 0;
 }
 .chip-field legend {
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 750;
   letter-spacing: -0.2px;
 }
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 12px;
 }
 .chip {
-  min-height: 40px;
-  padding: 9px 13px;
+  min-height: 44px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 22px;
   background: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--muted-strong);
 }
@@ -914,14 +945,14 @@ input {
 
 /* 조건·세부 시설 선택 */
 .filter-block {
-  margin: 20px 0 0;
-  padding: 16px 0 0;
+  margin: 24px 0 0;
+  padding: 20px 0 0;
   border: 0;
   border-top: 1px solid #edf0f2;
 }
 .filter-block legend {
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 750;
   letter-spacing: -0.2px;
 }
@@ -941,7 +972,7 @@ input {
   font-weight: 750;
 }
 .filter-block .chip-row {
-  margin-top: 11px;
+  margin-top: 13px;
 }
 .chip.suggested::before {
   content: "추천";
@@ -954,9 +985,9 @@ input {
   color: var(--blue);
 }
 .filter-hint {
-  margin: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--muted);
 }
 .detail-summary {

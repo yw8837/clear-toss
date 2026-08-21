@@ -16,6 +16,7 @@ import {
 interface Props {
   defaultPlace?: string;
   defaultAddress?: string;
+  defaultRegion?: string;
   defaultNeed?: Need;
   onClose: () => void;
 }
@@ -25,11 +26,16 @@ const ACCEPTED = "image/jpeg,image/png,image/webp";
 export default function ReportSheet({
   defaultPlace = "",
   defaultAddress = "",
+  defaultRegion = "",
   defaultNeed,
   onClose,
 }: Props) {
+  const suggestedAddress = defaultAddress.trim() || defaultRegion.trim();
   const [placeName, setPlaceName] = useState(defaultPlace);
-  const [address, setAddress] = useState(defaultAddress);
+  const [address, setAddress] = useState(suggestedAddress);
+  const addressHint = defaultAddress.trim()
+    ? "검색한 장소의 주소를 넣어 두었어요. 실제 위치와 다르면 고쳐 주세요."
+    : "정확한 주소를 몰라도 괜찮아요. 시·군·구나 동네 이름만 적어도 됩니다.";
   const [needs, setNeeds] = useState<Need[]>(defaultNeed ? [defaultNeed] : []);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [note, setNote] = useState("");
@@ -44,9 +50,7 @@ export default function ReportSheet({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const frame = window.requestAnimationFrame(() => {
-      dialogRef.current
-        ?.querySelector<HTMLElement>("input, button, textarea")
-        ?.focus();
+      dialogRef.current?.focus();
     });
 
     function onKeyDown(event: KeyboardEvent) {
@@ -122,6 +126,7 @@ export default function ReportSheet({
         aria-modal="true"
         aria-labelledby="report-heading"
         ref={dialogRef}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="sheet-handle" />
@@ -182,9 +187,11 @@ export default function ReportSheet({
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
                 placeholder="예: 강원 강릉시 구정면"
+                autoComplete="street-address"
                 maxLength={160}
               />
             </label>
+            <p className="field-help">{addressHint}</p>
 
             <fieldset className="chip-field">
               <legend>누구에게 도움이 되나요?</legend>

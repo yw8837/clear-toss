@@ -300,41 +300,29 @@ export default function App() {
 
           <section className="feature-grid" aria-label="확인할 수 있는 정보">
             <article>
-              <span className="feature-icon" aria-hidden="true">
-                ♿
-              </span>
               <h2>얼마나 편한지</h2>
               <p>경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.</p>
             </article>
             <article>
-              <span className="feature-icon" aria-hidden="true">
-                🚕
-              </span>
               <h2>어떻게 갈지</h2>
               <p>그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.</p>
             </article>
             <article>
-              <span className="feature-icon" aria-hidden="true">
-                ☂
-              </span>
               <h2>그날 날씨는</h2>
               <p>비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.</p>
             </article>
             <article>
-              <span className="feature-icon" aria-hidden="true">
-                ✎
-              </span>
               <h2>같이 채워요</h2>
               <p>정보가 없거나 실제와 다르면 사진 찍어 보내주세요.</p>
             </article>
           </section>
 
-          <section className="principle-strip">
-            <span>01</span>
+          <section className="principle-strip" aria-label="클리어루트 정보 안내">
+            <span aria-hidden="true">✓</span>
             <p>
-              <b>확인된 것만 보여줘요.</b>
+              <b>확인된 정보만 먼저 보여드려요.</b>
               <br />
-              모르는 건 모른다고 적어요.
+              모르는 정보는 모른다고 알려드려요.
             </p>
           </section>
         </>
@@ -590,11 +578,11 @@ export default function App() {
                               className="text-link"
                               onClick={() =>
                                 openExternal(
-                                  `https://map.kakao.com/link/to/${encodeURIComponent(place.이름)},${place.좌표?.y},${place.좌표?.x}`,
+                                  `https://map.kakao.com/link/map/${encodeURIComponent(place.이름)},${place.좌표?.y},${place.좌표?.x}`,
                                 )
                               }
                             >
-                              지도에서 길찾기
+                              지도에서 위치 보기
                             </button>
                           )}
                         </article>
@@ -701,8 +689,9 @@ export default function App() {
 
       {reportOpen && (
         <ReportSheet
-          defaultPlace={places[0]?.이름 ?? ""}
-          defaultAddress={trip?.지역 ?? request.region}
+          defaultPlace={places[0]?.이름 ?? request.region}
+          defaultAddress={places[0]?.주소 ?? ""}
+          defaultRegion={trip?.지역 ?? request.region}
           defaultNeed={request.needs}
           onClose={() => setReportOpen(false)}
         />
