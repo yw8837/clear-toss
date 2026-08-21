@@ -150,13 +150,12 @@ export default function App() {
 
   /** 조건은 하나만 고른다. 조건을 바꾸면 세부 항목도 그 조건에 맞게 정리한다. */
   function chooseNeed(need: Need) {
-    setRequest((prev) => ({
-      ...prev,
-      needs: need,
-      details: (prev.details ?? []).filter((item) =>
-        DETAIL_SUGGESTION[need].includes(item),
-      ),
-    }));
+    const nextDetails = (request.details ?? []).filter((item) =>
+      DETAIL_SUGGESTION[need].includes(item),
+    );
+    setRequest((prev) => ({ ...prev, needs: need, details: nextDetails }));
+    // 목적지는 기억하지 않지만, 사용자가 고른 기본 조건은 이 기기에 저장한다.
+    saveProfile({ region: "", need, details: nextDetails });
   }
 
   function toggleDetail(option: DetailOption) {
