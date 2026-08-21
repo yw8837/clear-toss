@@ -13,6 +13,7 @@ interface Props {
   onChangeOrigin: (origin: string) => void;
   onOpenCheck: () => void;
   onSelectSaved: (item: SavedRoute) => void;
+  onDeleteSaved: (id: string) => void;
 }
 
 function dateLabel(value?: string) {
@@ -28,6 +29,7 @@ export default function DataInfo({
   onChangeOrigin,
   onOpenCheck,
   onSelectSaved,
+  onDeleteSaved,
 }: Props) {
   return (
     <section className="data-page profile-page">
@@ -79,18 +81,27 @@ export default function DataInfo({
         </div>
         {saved.length ? (
           saved.map((item) => (
-            <button
-              type="button"
-              className="saved-row"
-              key={item.id}
-              onClick={() => onSelectSaved(item)}
-            >
-              <b>{item.result.지역} · {NEED_LABEL[item.request.needs]}</b>
-              <span>
-                {dateLabel(item.request.date)} · {item.result.추천_관광지?.length ?? 0}곳 보기
-                <span aria-hidden="true">→</span>
-              </span>
-            </button>
+            <div className="saved-item" key={item.id}>
+              <button
+                type="button"
+                className="saved-row"
+                onClick={() => onSelectSaved(item)}
+              >
+                <b>{item.result.지역} · {NEED_LABEL[item.request.needs]}</b>
+                <span>
+                  {dateLabel(item.request.date)} · {item.result.추천_관광지?.length ?? 0}곳 보기
+                  <span aria-hidden="true">→</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="saved-delete"
+                onClick={() => onDeleteSaved(item.id)}
+                aria-label={`${item.result.지역} 저장 삭제`}
+              >
+                삭제
+              </button>
+            </div>
           ))
         ) : (
           <p className="saved-empty">

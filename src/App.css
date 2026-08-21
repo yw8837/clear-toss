@@ -142,7 +142,7 @@ input {
   min-height: 56px;
 }
 .region-search-row {
-  margin-top: 10px;
+  margin-top: 7px;
 }
 .region-search-row input {
   margin-top: 0;
@@ -532,6 +532,50 @@ textarea:focus {
   font-size: 14px;
   margin-top: 16px;
 }
+.saved-item {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin: 12px 0;
+}
+.saved-item .saved-row {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.saved-delete {
+  flex: 0 0 auto;
+  min-width: 64px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: #b43838;
+  font-size: 14px;
+  font-weight: 750;
+}
+.saved-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+.saved-view-bar p {
+  flex: 1 1 150px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.saved-view-bar .outline-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .saved-row {
   width: 100%;
   margin: 10px 0;
@@ -547,8 +591,8 @@ textarea:focus {
 }
 .saved-row span {
   color: var(--muted);
-  font-size: 12px;
-  margin-top: 5px;
+  font-size: 13px;
+  margin-top: 6px;
 }
 .outline-button {
   border: 1px solid var(--ink);

@@ -128,6 +128,8 @@ export default function App() {
   const [placeResults, setPlaceResults] = useState<ReportLocation[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
   const [placeNotice, setPlaceNotice] = useState("");
+  // 저장한 여행을 열면 검색 폼 없이 그 여행지 정보만 보여 준다.
+  const [savedView, setSavedView] = useState(false);
 
   const trip = response?.data;
   const coverage: Coverage = response?.meta.coverage ?? "ok";
@@ -285,7 +287,20 @@ export default function App() {
     }
   }
 
+  function removeSaved(id: string) {
+    const target = saved.find((item) => item.id === id);
+    if (!target) return;
+    const label = target.result.지역 || target.request.region || "저장한 여행";
+    if (!window.confirm(`${label} 정보를 삭제할까요?`)) return;
+
+    const next = saved.filter((item) => item.id !== id);
+    setSaved(next);
+    saveSavedRoutes(next);
+    setMessage("저장한 여행을 지웠어요.");
+  }
+
   function chooseSaved(item: SavedRoute) {
+    setSavedView(true);
     setRequest(item.request);
     setResponse({
       data: item.result,
@@ -301,6 +316,7 @@ export default function App() {
   }
 
   function startCheck() {
+    setSavedView(false);
     setTab("check");
     window.requestAnimationFrame(() => regionInputRef.current?.focus());
   }
@@ -379,7 +395,16 @@ export default function App() {
         </>
       )}
 
-      {tab === "check" && (
+      {tab === "check" && savedView && trip && (
+        <section className="saved-view-bar">
+          <p>저장해 둔 정보를 보고 있어요.</p>
+          <button type="button" className="outline-button" onClick={startCheck}>
+            다른 곳 알아보기
+          </button>
+        </section>
+      )}
+
+      {tab === "check" && !(savedView && trip) && (
         <>
           <section className="search-panel" aria-labelledby="search-heading">
             <h1 id="search-heading">어디 가시나요?</h1>
@@ -530,6 +555,11 @@ export default function App() {
             </form>
           </section>
 
+        </>
+      )}
+
+      {tab === "check" && (
+        <>
           {loading && (
             <section className="skeleton" aria-live="polite">
               <p>정보를 찾고 있어요. 30초쯤 걸려요.</p>
@@ -720,6 +750,7 @@ export default function App() {
           onChangeOrigin={changeDefaultOrigin}
           onOpenCheck={startCheck}
           onSelectSaved={chooseSaved}
+          onDeleteSaved={removeSaved}
         />
       )}
 
