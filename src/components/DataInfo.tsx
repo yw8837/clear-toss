@@ -1,4 +1,6 @@
-﻿const SOURCES = [
+﻿import { NEED_LABEL, NEEDS_OPTIONS, type Need } from "../types";
+
+const SOURCES = [
   {
     name: "한국관광공사 무장애 여행정보",
     detail: "관광지와 음식점의 경사로, 엘리베이터, 장애인 화장실",
@@ -26,14 +28,50 @@
 ];
 
 interface Props {
+  need: Need;
+  onChooseNeed: (need: Need) => void;
+  onOpenCheck: () => void;
   onReport: () => void;
 }
 
-export default function DataInfo({ onReport }: Props) {
+export default function DataInfo({
+  need,
+  onChooseNeed,
+  onOpenCheck,
+  onReport,
+}: Props) {
   return (
     <section className="data-page">
-      <p className="kicker">DATA &amp; POLICY</p>
-      <h1>데이터와 운영 원칙</h1>
+      <p className="kicker">MY SETTINGS</p>
+      <h1>내 정보와 설정</h1>
+      <p className="data-lead">
+        로그인 없이 이 기기에서만 기본 여행 조건과 저장 목록을 관리해요.
+        이름·연락처·현재 위치는 받지 않아요.
+      </p>
+
+      <section className="settings-card" aria-labelledby="default-need-title">
+        <h2 id="default-need-title">기본 여행 조건</h2>
+        <p>여행지를 찾을 때 먼저 적용할 조건을 골라 주세요.</p>
+        <div className="chip-row" role="radiogroup" aria-label="기본 여행 조건">
+          {NEEDS_OPTIONS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={need === option}
+              className={need === option ? "chip chosen" : "chip"}
+              onClick={() => onChooseNeed(option)}
+            >
+              {NEED_LABEL[option]}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="outline-button" onClick={onOpenCheck}>
+          여행지 알아보기
+        </button>
+      </section>
+
+      <h2>데이터와 운영 원칙</h2>
       <p className="data-lead">
         클리어루트는 공공기관이 공개한 자료로 정보를 보여줘요. 확인 안 된
         건 정보 없음으로 적어요. 저희가 임의로 채우지 않아요.

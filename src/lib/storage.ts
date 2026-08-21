@@ -75,7 +75,8 @@ export function loadProfile(): LocalProfile {
       parsed.region.length <= 80
       ? {
           need: parsed.need,
-          region: parsed.region,
+          // 이전 목적지는 개인 설정으로 보관하지 않는다. 검색창은 항상 빈칸으로 시작한다.
+          region: "",
           details: readDetails(parsed.details),
         }
       : DEFAULT_PROFILE;
@@ -90,7 +91,8 @@ export function saveProfile(profile: LocalProfile) {
       PROFILE_KEY,
       JSON.stringify({
         need: profile.need,
-        region: profile.region.trim().slice(0, 80),
+        // 마지막 검색어를 되살리지 않아 오입력·오해를 줄인다.
+        region: "",
         details: readDetails(profile.details),
       }),
     );

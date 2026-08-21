@@ -383,6 +383,47 @@ async def recommend(
     }
 
 
+@app.get('/api/v1/report-locations/search')
+async def search_report_locations(
+    request: Request,
+    query: str = Query(..., min_length=2, max_length=80),
+) -> dict[str, list[dict[str, str]]]:
+    """제보 위치 찾기용 카카오 장소 검색.
+
+    키는 서버에서만 사용한다. 사용자가 고른 결과를 제보 양식에 넣기 전까지는
+    검색어·좌표를 저장하지 않는다.
+    """
+    await _enforce_rate_limit(request)
+    clean_query = query.strip()
+    if len(clean_query) < 2:
+        raise HTTPException(status_code=422, detail='장소명 또는 주소를 두 글자 이상 입력해 주세요.')
+
+    try:
+        _ensure_backend_config()
+        from apis import kakao_search
+        hits = await asyncio.wait_for(
+            asyncio.to_thread(kakao_search, clean_query, 5),
+            timeout=7,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail='지도 검색 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.') from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 지도 검색을 사용할 수 없어요. 주소를 직접 입력해 주세요.') from exc
+
+    return {
+        'data': [
+            {
+                'name': str(hit.get('name') or '').strip(),
+                'address': str(hit.get('addr') or '').strip(),
+                'x': str(hit.get('x') or '').strip(),
+                'y': str(hit.get('y') or '').strip(),
+            }
+            for hit in hits
+            if str(hit.get('name') or '').strip() and str(hit.get('addr') or '').strip()
+        ]
+    }
+
+
 @app.post('/api/v1/reports')
 async def create_report(
     request: Request,

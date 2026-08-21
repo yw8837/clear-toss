@@ -114,7 +114,7 @@ export default function App() {
     needs: initial.need,
     details: initial.details,
     origin: "",
-    date: "",
+    date: todayString(),
   });
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
   const [saved, setSaved] = useState<SavedRoute[]>(loadSavedRoutes());
@@ -272,11 +272,11 @@ export default function App() {
         </div>
         <button
           type="button"
-          className="need-shortcut"
-          onClick={startCheck}
-          aria-label={`지금 조건은 ${NEED_LABEL[request.needs]}. 조건 고르러 가기`}
+          className="profile-shortcut"
+          onClick={() => setTab("info")}
+          aria-label="내 정보와 앱 설정 보기"
         >
-          {NEED_LABEL[request.needs]}
+          내 정보
         </button>
       </header>
 
@@ -358,13 +358,13 @@ export default function App() {
                   />
                 </label>
                 <label className="field">
-                  출발하는 곳
+                  출발 지역 (선택)
                   <input
                     value={request.origin ?? ""}
                     onChange={(event) =>
                       setRequest({ ...request, origin: event.target.value })
                     }
-                    placeholder="선택"
+                    placeholder="예: 서울역, 강남구"
                     maxLength={120}
                   />
                 </label>
@@ -664,7 +664,14 @@ export default function App() {
         </section>
       )}
 
-      {tab === "info" && <DataInfo onReport={() => setReportOpen(true)} />}
+      {tab === "info" && (
+        <DataInfo
+          need={request.needs}
+          onChooseNeed={chooseNeed}
+          onOpenCheck={startCheck}
+          onReport={() => setReportOpen(true)}
+        />
+      )}
 
       <nav className="bottom-nav" aria-label="주요 메뉴">
         {(
@@ -689,9 +696,6 @@ export default function App() {
 
       {reportOpen && (
         <ReportSheet
-          defaultPlace={places[0]?.이름 ?? request.region}
-          defaultAddress={places[0]?.주소 ?? ""}
-          defaultRegion={trip?.지역 ?? request.region}
           defaultNeed={request.needs}
           onClose={() => setReportOpen(false)}
         />

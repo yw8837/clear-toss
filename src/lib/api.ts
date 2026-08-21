@@ -169,6 +169,58 @@ export async function recommendTrip(
   }
 }
 
+export interface ReportLocation {
+  name: string;
+  address: string;
+  x: string;
+  y: string;
+}
+
+/** 제보자가 지도에서 장소를 찾아 선택할 수 있게 한다. */
+export async function searchReportLocations(query: string): Promise<ReportLocation[]> {
+  validateApiBaseUrl();
+  const cleanQuery = query.trim();
+  if (cleanQuery.length < 2) {
+    throw new Error("장소명 또는 주소를 두 글자 이상 입력해 주세요.");
+  }
+  if (!apiBaseUrl) {
+    throw new Error("지도 검색은 운영 앱에서 사용할 수 있어요.");
+  }
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 9000);
+  try {
+    const response = await fetch(
+      `${apiBaseUrl}/api/v1/report-locations/search?${new URLSearchParams({ query: cleanQuery }).toString()}`,
+      { headers: { Accept: "application/json" }, signal: controller.signal },
+    );
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail =
+        payload && typeof payload.detail === "string"
+          ? payload.detail
+          : "지금은 지도 검색을 사용할 수 없어요. 주소를 직접 입력해 주세요.";
+      throw new Error(detail);
+    }
+    return Array.isArray(payload?.data)
+      ? payload.data.filter(
+          (item: unknown): item is ReportLocation =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as ReportLocation).name === "string" &&
+            typeof (item as ReportLocation).address === "string",
+        )
+      : [];
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("지도 검색 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export const REPORT_PHOTO_LIMIT = 3;
 export const REPORT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 

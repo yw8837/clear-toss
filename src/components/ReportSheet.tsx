@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   REPORT_PHOTO_LIMIT,
   REPORT_PHOTO_MAX_BYTES,
+  searchReportLocations,
   submitReport,
+  type ReportLocation,
 } from "../lib/api";
 import {
   FACILITY_OPTIONS,
@@ -14,28 +16,19 @@ import {
 } from "../types";
 
 interface Props {
-  defaultPlace?: string;
-  defaultAddress?: string;
-  defaultRegion?: string;
   defaultNeed?: Need;
   onClose: () => void;
 }
 
 const ACCEPTED = "image/jpeg,image/png,image/webp";
 
-export default function ReportSheet({
-  defaultPlace = "",
-  defaultAddress = "",
-  defaultRegion = "",
-  defaultNeed,
-  onClose,
-}: Props) {
-  const suggestedAddress = defaultAddress.trim() || defaultRegion.trim();
-  const [placeName, setPlaceName] = useState(defaultPlace);
-  const [address, setAddress] = useState(suggestedAddress);
-  const addressHint = defaultAddress.trim()
-    ? "검색한 장소의 주소를 넣어 두었어요. 실제 위치와 다르면 고쳐 주세요."
-    : "정확한 주소를 몰라도 괜찮아요. 시·군·구나 동네 이름만 적어도 됩니다.";
+export default function ReportSheet({ defaultNeed, onClose }: Props) {
+  const [placeName, setPlaceName] = useState("");
+  const [address, setAddress] = useState("");
+  const [locationQuery, setLocationQuery] = useState("");
+  const [locationResults, setLocationResults] = useState<ReportLocation[]>([]);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [needs, setNeeds] = useState<Need[]>(defaultNeed ? [defaultNeed] : []);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [note, setNote] = useState("");
@@ -79,6 +72,38 @@ export default function ReportSheet({
         ? list.filter((item) => item !== value)
         : [...list, value],
     );
+  }
+
+  async function findLocation() {
+    const query = locationQuery.trim();
+    if (query.length < 2) {
+      setLocationError("장소명 또는 주소를 두 글자 이상 입력해 주세요.");
+      return;
+    }
+    setLocationLoading(true);
+    setLocationError("");
+    try {
+      const results = await searchReportLocations(query);
+      setLocationResults(results);
+      if (!results.length) {
+        setLocationError("찾은 장소가 없어요. 지역명을 함께 넣어 다시 찾아보세요.");
+      }
+    } catch (e) {
+      setLocationResults([]);
+      setLocationError(
+        e instanceof Error ? e.message : "지금은 지도 검색을 사용할 수 없어요.",
+      );
+    } finally {
+      setLocationLoading(false);
+    }
+  }
+
+  function chooseLocation(location: ReportLocation) {
+    setPlaceName(location.name);
+    setAddress(location.address);
+    setLocationQuery("");
+    setLocationResults([]);
+    setLocationError("");
   }
 
   function pickPhotos(event: React.ChangeEvent<HTMLInputElement>) {
@@ -191,7 +216,50 @@ export default function ReportSheet({
                 maxLength={160}
               />
             </label>
-            <p className="field-help">{addressHint}</p>
+            <p className="field-help">
+              정확한 주소를 몰라도 시·군·구나 동네 이름만 적어도 됩니다.
+            </p>
+
+            <section className="location-finder" aria-labelledby="location-search-title">
+              <h3 id="location-search-title">지도에서 장소 찾기</h3>
+              <p>장소를 검색해 고르면 이름과 주소가 입력됩니다.</p>
+              <div className="location-search-row">
+                <input
+                  value={locationQuery}
+                  onChange={(event) => setLocationQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void findLocation();
+                    }
+                  }}
+                  placeholder="예: 국립중앙박물관, 부산역"
+                  aria-label="지도에서 찾을 장소 또는 주소"
+                  maxLength={80}
+                />
+                <button
+                  type="button"
+                  className="location-search-button"
+                  onClick={() => void findLocation()}
+                  disabled={locationLoading}
+                >
+                  {locationLoading ? "찾는 중" : "찾기"}
+                </button>
+              </div>
+              {locationError && <p className="location-error" role="alert">{locationError}</p>}
+              {locationResults.length > 0 && (
+                <ul className="location-results" aria-label="지도 검색 결과">
+                  {locationResults.map((location) => (
+                    <li key={`${location.name}-${location.x}-${location.y}`}>
+                      <button type="button" onClick={() => chooseLocation(location)}>
+                        <b>{location.name}</b>
+                        <span>{location.address}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
             <fieldset className="chip-field">
               <legend>누구에게 도움이 되나요?</legend>
