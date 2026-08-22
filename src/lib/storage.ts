@@ -8,6 +8,7 @@ import {
 } from "../types";
 const PROFILE_KEY = "clearroute.profile.v1";
 const SAVED_KEY = "clearroute.saved-routes.v1";
+const SAVED_ACCOUNT_CACHE_KEY = "clearroute.saved-routes.account-cache.v1";
 export interface LocalProfile {
   need: Need;
   region: string;
@@ -119,13 +120,76 @@ export function loadSavedRoutes(): SavedRoute[] {
     return [];
   }
 }
-export function saveSavedRoutes(routes: SavedRoute[]) {
+export function savedRoutesAreAccountCache(): boolean {
+  try {
+    return window.localStorage.getItem(SAVED_ACCOUNT_CACHE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function saveSavedRoutes(
+  routes: SavedRoute[],
+  accountCache = false,
+) {
   try {
     window.localStorage.setItem(
       SAVED_KEY,
       JSON.stringify(routes.filter(isSavedRoute).slice(0, 20)),
     );
+    if (accountCache) {
+      window.localStorage.setItem(SAVED_ACCOUNT_CACHE_KEY, "true");
+    } else {
+      window.localStorage.removeItem(SAVED_ACCOUNT_CACHE_KEY);
+    }
   } catch {
     // 저장 실패는 화면의 검색 결과를 막지 않는다.
+  }
+}
+
+
+const SETTINGS_KEY = "clearroute.settings.v1";
+export type MapProvider = "kakao" | "naver";
+
+export interface AppSettings {
+  mapProvider: MapProvider;
+  weatherAlertsDefault: boolean;
+  placeAlertsDefault: boolean;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  mapProvider: "kakao",
+  weatherAlertsDefault: true,
+  placeAlertsDefault: true,
+};
+
+export function loadAppSettings(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return DEFAULT_SETTINGS;
+    return {
+      mapProvider: parsed.mapProvider === "naver" ? "naver" : "kakao",
+      weatherAlertsDefault: parsed.weatherAlertsDefault !== false,
+      placeAlertsDefault: parsed.placeAlertsDefault !== false,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveAppSettings(settings: AppSettings) {
+  try {
+    window.localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        mapProvider: settings.mapProvider === "naver" ? "naver" : "kakao",
+        weatherAlertsDefault: Boolean(settings.weatherAlertsDefault),
+        placeAlertsDefault: Boolean(settings.placeAlertsDefault),
+      }),
+    );
+  } catch {
+    // 설정 저장에 실패해도 기본 기능은 계속 동작한다.
   }
 }

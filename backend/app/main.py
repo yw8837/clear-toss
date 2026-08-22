@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
+import json
 import os
 import re
 import sys
@@ -15,9 +17,13 @@ from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
+from . import user_store
 from .report_store import find_report, save_report
 from .reports import ReportError, build_report
+from .toss_partner import TossPartnerError, exchange_login, login_enabled, messaging_enabled
+from .trip_snapshot import place_signature, weather_signature
 
 LEGACY_DIR = Path(__file__).resolve().parents[1] / 'legacy'
 sys.path.insert(0, str(LEGACY_DIR))
@@ -35,8 +41,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=False,
-    allow_methods=['GET', 'POST'],
-    allow_headers=['Accept', 'Content-Type'],
+    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
+    allow_headers=['Accept', 'Authorization', 'Content-Type'],
 )
 
 ALLOWED_NEEDS = frozenset({'휠체어', '영유아', '임산부', '고령'})
@@ -57,9 +63,40 @@ RATE_LIMIT_WINDOW_SECONDS = 60.0
 RATE_LIMIT_REQUESTS = 30
 REPORT_LIMIT_WINDOW_SECONDS = 3600.0
 REPORT_LIMIT_REQUESTS = 5
+MAX_SAVED_REQUEST_BYTES = 16 * 1024
+MAX_SAVED_RESULT_BYTES = 512 * 1024
+UUID_PATTERN = re.compile(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+)
 _request_times: dict[str, deque[float]] = defaultdict(deque)
 _report_times: dict[str, deque[float]] = defaultdict(deque)
+_auth_times: dict[str, deque[float]] = defaultdict(deque)
 _rate_limit_lock = asyncio.Lock()
+
+
+class TossExchangeBody(BaseModel):
+    authorizationCode: str = Field(min_length=8, max_length=4096)
+    referrer: str = Field(pattern=r'^(DEFAULT|SANDBOX)$')
+
+
+class SavedTripBody(BaseModel):
+    id: str | None = Field(default=None, max_length=100)
+    request: dict[str, Any]
+    result: dict[str, Any]
+    weatherAlert: bool = False
+    placeAlert: bool = False
+    notificationAgreed: bool = False
+
+
+class AlertUpdateBody(BaseModel):
+    weather: bool = False
+    place: bool = False
+    agreed: bool = False
+
+
+class TossUnlinkBody(BaseModel):
+    userKey: int = Field(gt=0)
+    referrer: str = Field(pattern=r'^(UNLINK|WITHDRAWAL_TERMS|WITHDRAWAL_TOSS)$')
 
 
 @app.middleware('http')
@@ -292,6 +329,193 @@ async def _on_startup() -> None:
 @app.get('/healthz')
 def healthz() -> dict[str, str]:
     return {'status': 'ok', 'service': 'clearroute-api'}
+
+
+def _bearer_token(request: Request) -> str:
+    authorization = request.headers.get('Authorization', '').strip()
+    prefix = 'Bearer '
+    if not authorization.startswith(prefix):
+        raise HTTPException(status_code=401, detail='토스 계정 연결이 필요해요.')
+    token = authorization[len(prefix):].strip()
+    if not token or len(token) > 256:
+        raise HTTPException(status_code=401, detail='로그인 정보가 올바르지 않아요.')
+    return token
+
+
+async def _authenticated_user(request: Request) -> tuple[int, str]:
+    token = _bearer_token(request)
+    user_key = await asyncio.to_thread(user_store.session_user, token)
+    if user_key is None:
+        raise HTTPException(status_code=401, detail='토스 계정을 다시 연결해 주세요.')
+    return user_key, token
+
+
+def _verify_unlink_callback(request: Request) -> None:
+    expected = os.getenv('TOSS_UNLINK_CALLBACK_AUTH', '').strip()
+    received = request.headers.get('Authorization', '').strip()
+    if not expected or not received or not hmac.compare_digest(received, expected):
+        raise HTTPException(
+            status_code=401,
+            detail='연결 해제 콜백 인증에 실패했어요.',
+            headers={'WWW-Authenticate': 'Basic'},
+        )
+
+
+async def _unlink_toss_user(request: Request, user_key: int, referrer: str) -> dict[str, Any]:
+    _verify_unlink_callback(request)
+    if referrer not in {'UNLINK', 'WITHDRAWAL_TERMS', 'WITHDRAWAL_TOSS'}:
+        raise HTTPException(status_code=422, detail='연결 해제 경로가 올바르지 않아요.')
+    try:
+        await asyncio.to_thread(user_store.unlink_user, user_key)
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='연결 해제 정보를 처리하지 못했어요.') from exc
+    return {'data': {'unlinked': True}}
+
+
+@app.get('/api/v1/auth/status')
+def auth_status() -> dict[str, Any]:
+    return {
+        'data': {
+            'loginEnabled': login_enabled(),
+            'messagingEnabled': messaging_enabled(),
+        }
+    }
+
+
+@app.post('/api/v1/auth/toss/exchange')
+async def exchange_toss_login(request: Request, body: TossExchangeBody) -> dict[str, Any]:
+    await _enforce_limit(
+        request,
+        _auth_times,
+        RATE_LIMIT_WINDOW_SECONDS,
+        10,
+        '로그인 요청이 많아요. 잠시 후 다시 시도해 주세요.',
+    )
+    if not login_enabled():
+        raise HTTPException(status_code=503, detail='토스 계정 연결을 준비하고 있어요.')
+    try:
+        user_key = await asyncio.to_thread(exchange_login, body.authorizationCode, body.referrer)
+        session = await asyncio.to_thread(user_store.create_session, user_key)
+    except TossPartnerError as exc:
+        raise HTTPException(status_code=502, detail='토스 계정을 연결하지 못했어요. 다시 시도해 주세요.') from exc
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='계정 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.') from exc
+    return {'data': {'sessionToken': session['token'], 'expiresAt': session['expiresAt']}}
+
+
+@app.get('/api/v1/auth/toss/unlink')
+async def toss_unlink_callback_get(
+    request: Request,
+    userKey: int = Query(..., gt=0),
+    referrer: str = Query(..., pattern=r'^(UNLINK|WITHDRAWAL_TERMS|WITHDRAWAL_TOSS)$'),
+) -> dict[str, Any]:
+    return await _unlink_toss_user(request, userKey, referrer)
+
+
+@app.post('/api/v1/auth/toss/unlink')
+async def toss_unlink_callback_post(
+    request: Request,
+    body: TossUnlinkBody,
+) -> dict[str, Any]:
+    return await _unlink_toss_user(request, body.userKey, body.referrer)
+
+
+@app.get('/api/v1/auth/session')
+async def read_auth_session(request: Request) -> dict[str, Any]:
+    await _authenticated_user(request)
+    return {'data': {'connected': True}}
+
+
+@app.delete('/api/v1/auth/session')
+async def delete_auth_session(request: Request) -> dict[str, Any]:
+    _, token = await _authenticated_user(request)
+    await asyncio.to_thread(user_store.revoke_session, token)
+    return {'data': {'connected': False}}
+
+
+@app.get('/api/v1/saved-trips')
+async def read_saved_trips(request: Request) -> dict[str, Any]:
+    user_key, _ = await _authenticated_user(request)
+    try:
+        items = await asyncio.to_thread(user_store.list_saved_trips, user_key)
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='저장한 여행을 불러오지 못했어요.') from exc
+    return {'data': items}
+
+
+@app.post('/api/v1/saved-trips')
+async def create_saved_trip(request: Request, body: SavedTripBody) -> dict[str, Any]:
+    user_key, _ = await _authenticated_user(request)
+    region = str(body.request.get('region') or '').strip()
+    needs = str(body.request.get('needs') or '').strip()
+    if not region or len(region) > 80 or needs not in ALLOWED_NEEDS:
+        raise HTTPException(status_code=422, detail='저장할 여행 정보가 올바르지 않아요.')
+    places = body.result.get('추천_관광지')
+    if not isinstance(places, list) or len(places) > 20:
+        raise HTTPException(status_code=422, detail='저장할 장소 정보가 올바르지 않아요.')
+    request_size = len(json.dumps(body.request, ensure_ascii=False).encode('utf-8'))
+    result_size = len(json.dumps(body.result, ensure_ascii=False).encode('utf-8'))
+    if request_size > MAX_SAVED_REQUEST_BYTES or result_size > MAX_SAVED_RESULT_BYTES:
+        raise HTTPException(status_code=413, detail='저장할 여행 정보가 너무 커요.')
+    # 이전 버전의 로컬 저장 번호는 UUID가 아닐 수 있다. 이 경우 서버에서 새 번호를 만든다.
+    trip_id = body.id if body.id and UUID_PATTERN.fullmatch(body.id) else None
+    try:
+        item = await asyncio.to_thread(
+            user_store.save_trip,
+            user_key,
+            body.request,
+            body.result,
+            trip_id=trip_id,
+            weather_signature=weather_signature(body.result),
+            place_signature=place_signature(body.result),
+            weather_alert=body.weatherAlert,
+            place_alert=body.placeAlert,
+            notification_agreed=body.notificationAgreed,
+        )
+    except user_store.SavedTripLimitError as exc:
+        raise HTTPException(status_code=409, detail='저장한 여행은 20개까지 보관할 수 있어요.') from exc
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='여행을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.') from exc
+    return {'data': item}
+
+
+@app.delete('/api/v1/saved-trips/{trip_id}')
+async def remove_saved_trip(request: Request, trip_id: str) -> dict[str, Any]:
+    user_key, _ = await _authenticated_user(request)
+    if not UUID_PATTERN.fullmatch(trip_id):
+        raise HTTPException(status_code=422, detail='저장 번호가 올바르지 않아요.')
+    try:
+        deleted = await asyncio.to_thread(user_store.delete_saved_trip, user_key, trip_id)
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='저장한 여행을 지우지 못했어요.') from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail='저장한 여행을 찾지 못했어요.')
+    return {'data': {'deleted': True}}
+
+
+@app.patch('/api/v1/saved-trips/{trip_id}/alerts')
+async def change_saved_trip_alerts(
+    request: Request,
+    trip_id: str,
+    body: AlertUpdateBody,
+) -> dict[str, Any]:
+    user_key, _ = await _authenticated_user(request)
+    if not UUID_PATTERN.fullmatch(trip_id):
+        raise HTTPException(status_code=422, detail='저장 번호가 올바르지 않아요.')
+    try:
+        item = await asyncio.to_thread(
+            user_store.update_alerts,
+            user_key,
+            trip_id,
+            weather_alert=body.weather,
+            place_alert=body.place,
+            notification_agreed=body.agreed,
+        )
+    except user_store.UserStoreError as exc:
+        raise HTTPException(status_code=503, detail='알림 설정을 저장하지 못했어요.') from exc
+    if item is None:
+        raise HTTPException(status_code=404, detail='저장한 여행을 찾지 못했어요.')
+    return {'data': item}
 
 
 @app.get('/api/v1/trips/recommend')

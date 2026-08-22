@@ -69,6 +69,87 @@ export async function fetchAnonymousUserKey(): Promise<string | null> {
   }
 }
 
+/** 토스 계정 연결을 시작하고 일회성 인가 코드를 받는다. */
+export async function startTossLogin(): Promise<{
+  authorizationCode: string;
+  referrer: "DEFAULT" | "SANDBOX";
+}> {
+  const sdk = await loadSdk();
+  if (!sdk || typeof sdk.appLogin !== "function") {
+    if (import.meta.env.DEV) {
+      return {
+        authorizationCode: `demo-${crypto.randomUUID()}`,
+        referrer: "SANDBOX",
+      };
+    }
+    throw new Error("이 환경에서는 토스 계정 연결을 사용할 수 없어요.");
+  }
+  try {
+    const result = await sdk.appLogin();
+    if (
+      !result ||
+      typeof result.authorizationCode !== "string" ||
+      !result.authorizationCode ||
+      (result.referrer !== "DEFAULT" && result.referrer !== "SANDBOX")
+    ) {
+      throw new Error("토스 계정 연결 결과가 올바르지 않아요.");
+    }
+    return result;
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      return {
+        authorizationCode: `demo-${crypto.randomUUID()}`,
+        referrer: "SANDBOX",
+      };
+    }
+    if (error instanceof Error) throw error;
+    throw new Error("토스 계정을 연결하지 못했어요.");
+  }
+}
+
+/** 기능성 알림 수신 동의를 요청한다. */
+export async function requestAlertAgreement(
+  templateCode: string,
+): Promise<"agreed" | "rejected"> {
+  if (!templateCode) {
+    throw new Error("알림 동의 설정을 준비하고 있어요.");
+  }
+  const sdk = await loadSdk();
+  if (!sdk || typeof sdk.requestNotificationAgreement !== "function") {
+    if (import.meta.env.DEV) return "agreed";
+    throw new Error("이 환경에서는 알림 동의를 받을 수 없어요.");
+  }
+  if (
+    typeof sdk.requestNotificationAgreement.isSupported === "function" &&
+    !sdk.requestNotificationAgreement.isSupported()
+  ) {
+    if (import.meta.env.DEV) return "agreed";
+    throw new Error("토스 앱을 최신 버전으로 업데이트해 주세요.");
+  }
+
+  return await new Promise<"agreed" | "rejected">((resolve, reject) => {
+    let cleanup: () => void = () => undefined;
+    const finish = (result: "agreed" | "rejected") => {
+      cleanup();
+      resolve(result);
+    };
+    cleanup = sdk.requestNotificationAgreement({
+      options: { templateCode },
+      onEvent: ({ type }) => {
+        finish(type === "agreementRejected" ? "rejected" : "agreed");
+      },
+      onError: (error) => {
+        cleanup();
+        reject(
+          error instanceof Error
+            ? error
+            : new Error("알림 동의를 확인하지 못했어요."),
+        );
+      },
+    });
+  });
+}
+
 /** 앱으로 다시 들어올 수 있는 공유 링크를 만든다. 실패하면 null이다. */
 async function createTossShareLink(path: string): Promise<string | null> {
   const sdk = await loadSdk();

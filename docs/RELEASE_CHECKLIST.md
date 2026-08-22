@@ -38,3 +38,21 @@
 - 기존 웹 프로젝트 SDK 연동: https://developers-apps-in-toss.toss.im/ai-vibe-coding/tutorials/webview
 - 비게임 출시 가이드: https://developers-apps-in-toss.toss.im/checklist/app-nongame
 - API 및 SDK 개요: https://developers-apps-in-toss.toss.im/documentation
+
+## 통합 업데이트 추가 확인
+
+| 항목 | 완료 기준 |
+| --- | --- |
+| 토스 로그인 상태 | `/api/v1/auth/status`의 `loginEnabled`가 `true` |
+| 개인정보 최소화 | 이름·전화번호·이메일 없이 앱별 `userKey`만 사용 |
+| 저장 정책 | 비연결 저장 차단, 연결 후 계정별 20개, 이전 기기 저장 이관 |
+| 지도 정책 | 비연결 2회 허용, 3회째 TDS 사전 안내 후 계정 연결 |
+| 공유 정책 | 계정 연결 없이 정상 동작 |
+| 연결 해제 콜백 | Basic Auth 인증 후 세션·저장 여행 삭제 |
+| 알림 동의 | 거부해도 검색·저장·지도·공유 유지 |
+| 알림 템플릿 | 날씨·접근성 템플릿 검수 승인, 서버 코드와 일치 |
+| Railway 예약 서비스 | `python -m app.notification_worker`, `0 0,12 * * *`, 수동 실행 `failed: 0` |
+| 숙소 표시 | 접근성 확인 숙소 우선, 일반 숙소는 `접근성 미확인` 표시 |
+| 설정 | 지도 앱·기본 알림·저장별 알림·이 기기 연결 해제 정상 |
+| 계정 캐시 | 세션 만료·연결 해제 후 저장 캐시 0건 |
+| 최종 번들 | 운영 API와 승인된 알림 동의문 코드로 재빌드 |

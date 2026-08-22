@@ -1,23 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDialog } from "@toss/tds-mobile";
-import { recommendTrip } from "./lib/api";
+import {
+  createSavedTrip,
+  deleteSavedTrip,
+  disconnectAuthSession,
+  exchangeTossLogin,
+  fetchSavedTrips,
+  getAuthStatus,
+  recommendTrip,
+  searchReportLocations,
+  updateSavedTripAlerts,
+  verifyAuthSession,
+  type ReportLocation,
+} from "./lib/api";
 import { sortByDetails } from "./lib/detail";
 import { resolveEntryPath } from "./lib/entry";
 import {
   openExternal,
   readInitialSchemeUrl,
+  requestAlertAgreement,
   shareText,
+  startTossLogin,
 } from "./lib/platform";
 import { ensureUserKey } from "./lib/user-key";
 import {
+  clearAuthSession,
+  loadAuthSession,
+  readMapOpenCount,
+  recordMapOpen,
+  saveAuthSession,
+  type AuthSession,
+} from "./lib/auth";
+import {
+  loadAppSettings,
   loadProfile,
   loadSavedRoutes,
+  saveAppSettings,
   saveProfile,
   saveSavedRoutes,
+  savedRoutesAreAccountCache,
+  type AppSettings,
 } from "./lib/storage";
 import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
-import { searchReportLocations, type ReportLocation } from "./lib/api";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
 import {
@@ -38,6 +63,18 @@ type Tab = "home" | "check" | "about" | "profile";
 type Trust = "verified" | "partial" | "unknown";
 
 const initial = loadProfile();
+const initialAuth = loadAuthSession();
+const initialSaved = (() => {
+  if (!initialAuth && savedRoutesAreAccountCache()) {
+    saveSavedRoutes([]);
+    return [];
+  }
+  return loadSavedRoutes();
+})();
+const initialSettings = loadAppSettings();
+const alertAgreementTemplate = (
+  import.meta.env.VITE_TOSS_NOTIFICATION_TEMPLATE_CODE ?? ""
+).trim();
 
 const needSummary: Record<Need, string> = {
   영유아: "유모차와 함께 가요",
@@ -127,7 +164,11 @@ export default function App() {
     date: todayString(),
   });
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
-  const [saved, setSaved] = useState<SavedRoute[]>(loadSavedRoutes());
+  const [saved, setSaved] = useState<SavedRoute[]>(initialSaved);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuth);
+  const [settings, setSettings] = useState<AppSettings>(initialSettings);
+  const [connecting, setConnecting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -263,20 +304,260 @@ export default function App() {
     }
   }
 
-  function saveRoute() {
-    if (!trip || isSaved) return;
-    const next = [
-      {
-        id: crypto.randomUUID(),
-        createdAt: new Date().toISOString(),
-        request,
-        result: trip,
+  async function connectTossAccount(
+    reason: "save" | "map" | "profile" = "profile",
+  ): Promise<AuthSession | null> {
+    if (authSession) return authSession;
+    if (connecting) return null;
+
+    const copy = {
+      save: {
+        title: "여행을 저장할까요?",
+        description:
+          "토스 계정을 연결하면 저장한 여행을 다시 보고, 날씨와 접근성 정보가 바뀔 때 알림도 받을 수 있어요.",
       },
-      ...saved,
-    ].slice(0, 20);
-    setSaved(next);
-    saveSavedRoutes(next);
-    setMessage("저장했어요. 저장 탭에서 다시 볼 수 있어요.");
+      map: {
+        title: "지도를 계속 볼까요?",
+        description:
+          "토스 계정을 연결하면 지도 보기를 계속 이용하고, 자주 찾는 여행지도 저장할 수 있어요.",
+      },
+      profile: {
+        title: "토스 계정을 연결할까요?",
+        description:
+          "저장한 여행과 알림 설정을 이 계정에서 관리할 수 있어요.",
+      },
+    }[reason];
+    const confirmed = await openConfirm({
+      title: copy.title,
+      description: copy.description,
+      confirmButton: "연결하기",
+      cancelButton: "다음에",
+    });
+    if (!confirmed) return null;
+
+    setConnecting(true);
+    setError("");
+    try {
+      const status = await getAuthStatus();
+      if (!status.loginEnabled) {
+        throw new Error("토스 계정 연결을 준비하고 있어요. 설정이 끝나면 사용할 수 있어요.");
+      }
+      const login = await startTossLogin();
+      const connected = await exchangeTossLogin(
+        login.authorizationCode,
+        login.referrer,
+      );
+      const session: AuthSession = {
+        token: connected.sessionToken,
+        expiresAt: connected.expiresAt,
+      };
+      saveAuthSession(session);
+      setAuthSession(session);
+
+      // 이전 버전에서 이 기기에 저장한 여행은 첫 연결 때 서버로 옮긴다.
+      // 개별 항목 이관 실패가 계정 연결 자체를 취소하지 않게 분리한다.
+      try {
+        const remote = await fetchSavedTrips(session.token);
+        const remoteIds = new Set(remote.map((item) => item.id));
+        const legacy = loadSavedRoutes().filter((item) => !remoteIds.has(item.id));
+        let skipped = 0;
+        for (const item of legacy.slice(0, Math.max(0, 20 - remote.length))) {
+          try {
+            await createSavedTrip(
+              session.token,
+              item,
+              item.alerts ?? { weather: false, place: false, agreed: false },
+            );
+          } catch {
+            skipped += 1;
+          }
+        }
+        const merged = await fetchSavedTrips(session.token);
+        setSaved(merged);
+        saveSavedRoutes(merged, true);
+        setMessage(
+          skipped
+            ? `토스 계정에 연결했어요. 이전 저장 ${skipped}개는 다시 확인해 주세요.`
+            : "토스 계정에 연결했어요. 저장한 여행도 그대로 옮겼어요.",
+        );
+      } catch {
+        setMessage("토스 계정에 연결했어요. 저장 목록은 잠시 후 다시 불러올게요.");
+      }
+      return session;
+    } catch (cause) {
+      const text =
+        cause instanceof Error
+          ? cause.message
+          : "토스 계정을 연결하지 못했어요. 다시 시도해 주세요.";
+      setError(text);
+      return null;
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function saveRoute() {
+    if (!trip || isSaved || saving) return;
+    const session = authSession ?? (await connectTossAccount("save"));
+    if (!session) return;
+
+    const item: SavedRoute = {
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      request,
+      result: trip,
+      alerts: { weather: false, place: false, agreed: false },
+    };
+    setSaving(true);
+    setError("");
+    try {
+      const stored = await createSavedTrip(
+        session.token,
+        item,
+        item.alerts ?? { weather: false, place: false, agreed: false },
+      );
+      const next = [stored, ...saved.filter((row) => row.id !== stored.id)].slice(
+        0,
+        20,
+      );
+      setSaved(next);
+      saveSavedRoutes(next, true);
+      setMessage("저장했어요. 내 정보에서 다시 볼 수 있어요.");
+
+      const defaultAlerts = {
+        weather: settings.weatherAlertsDefault,
+        place: settings.placeAlertsDefault,
+        agreed: false,
+      };
+      const wantsAlerts =
+        (defaultAlerts.weather || defaultAlerts.place) &&
+        (await openConfirm({
+          title: "변경되면 알려드릴까요?",
+          description:
+            "방문일 날씨나 경사로·엘리베이터 같은 접근성 정보가 달라지면 토스 알림으로 알려드려요.",
+          confirmButton: "알림 받기",
+          cancelButton: "지금은 안 받기",
+        }));
+      if (wantsAlerts) {
+        const status = await getAuthStatus();
+        if (!status.messagingEnabled || !alertAgreementTemplate) {
+          setMessage("여행은 저장했어요. 알림 기능은 콘솔 설정이 끝난 뒤 켤 수 있어요.");
+          return;
+        }
+        const agreement = await requestAlertAgreement(alertAgreementTemplate);
+        if (agreement === "rejected") {
+          setMessage("여행은 저장했어요. 알림은 신청하지 않았어요.");
+          return;
+        }
+        const updated = await updateSavedTripAlerts(session.token, stored.id, {
+          ...defaultAlerts,
+          agreed: true,
+        });
+        const withAlerts = next.map((row) =>
+          row.id === updated.id ? updated : row,
+        );
+        setSaved(withAlerts);
+        saveSavedRoutes(withAlerts, true);
+        setMessage("저장했어요. 날씨나 접근성 정보가 달라지면 알려드릴게요.");
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "여행을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openPlaceMap(place: (typeof places)[number]) {
+    const x = place.좌표?.x;
+    const y = place.좌표?.y;
+    if (!x || !y) return;
+
+    let session = authSession;
+    if (!session && readMapOpenCount() >= 2) {
+      session = await connectTossAccount("map");
+      if (!session) return;
+    }
+    if (!session) recordMapOpen();
+    const mapUrl =
+      settings.mapProvider === "naver"
+        ? `https://map.naver.com/p/search/${encodeURIComponent(`${place.이름} ${place.주소 ?? ""}`.trim())}`
+        : `https://map.kakao.com/link/map/${encodeURIComponent(place.이름)},${y},${x}`;
+    await openExternal(mapUrl);
+  }
+
+  function changeAppSettings(next: AppSettings) {
+    setSettings(next);
+    saveAppSettings(next);
+    setMessage("앱 설정을 저장했어요.");
+  }
+
+  async function disconnectTossAccount() {
+    if (!authSession) return;
+    const confirmed = await openConfirm({
+      title: "이 기기에서 연결을 해제할까요?",
+      description:
+        "서버에 저장된 여행은 지워지지 않으며, 다음에 다시 연결하면 불러올 수 있어요.",
+      confirmButton: "연결 해제",
+      cancelButton: "취소",
+    });
+    if (!confirmed) return;
+    try {
+      await disconnectAuthSession(authSession.token);
+    } catch {
+      // 서버 세션 폐기에 실패해도 이 기기에서는 원문 토큰을 즉시 지운다.
+    }
+    clearAuthSession();
+    setAuthSession(null);
+    setSaved([]);
+    saveSavedRoutes([]);
+    setMessage("이 기기에서 토스 계정 연결을 해제했어요.");
+  }
+
+  async function changeSavedAlerts(
+    id: string,
+    kind: "weather" | "place",
+  ) {
+    if (!authSession) return;
+    const target = saved.find((item) => item.id === id);
+    if (!target) return;
+    const current = target.alerts ?? {
+      weather: false,
+      place: false,
+      agreed: false,
+    };
+    const next = { ...current, [kind]: !current[kind] };
+
+    try {
+      if (next[kind] && !current.agreed) {
+        const status = await getAuthStatus();
+        if (!status.messagingEnabled || !alertAgreementTemplate) {
+          throw new Error("알림 기능은 앱인토스 콘솔 설정이 끝난 뒤 켤 수 있어요.");
+        }
+        const agreement = await requestAlertAgreement(alertAgreementTemplate);
+        if (agreement === "rejected") {
+          setMessage("알림은 신청하지 않았어요.");
+          return;
+        }
+        next.agreed = true;
+      }
+      const updated = await updateSavedTripAlerts(
+        authSession.token,
+        id,
+        next,
+      );
+      const items = saved.map((item) => (item.id === id ? updated : item));
+      setSaved(items);
+      saveSavedRoutes(items, true);
+      setMessage(next[kind] ? "알림을 켰어요." : "알림을 껐어요.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "알림 설정을 바꾸지 못했어요.",
+      );
+    }
   }
 
   async function shareRoute() {
@@ -308,10 +589,21 @@ export default function App() {
     });
     if (!confirmed) return;
 
-    const next = saved.filter((item) => item.id !== id);
-    setSaved(next);
-    saveSavedRoutes(next);
-    setMessage("저장한 여행을 지웠어요.");
+    try {
+      if (authSession) {
+        await deleteSavedTrip(authSession.token, id);
+      }
+      const next = saved.filter((item) => item.id !== id);
+      setSaved(next);
+      saveSavedRoutes(next, authSession !== null);
+      setMessage("저장한 여행을 지웠어요.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "저장한 여행을 지우지 못했어요.",
+      );
+    }
   }
 
   function chooseSaved(item: SavedRoute) {
@@ -335,6 +627,35 @@ export default function App() {
     setTab("check");
     window.requestAnimationFrame(() => regionInputRef.current?.focus());
   }
+
+  useEffect(() => {
+    if (!authSession) return;
+    let alive = true;
+
+    void (async () => {
+      try {
+        const valid = await verifyAuthSession(authSession.token);
+        if (!alive) return;
+        if (!valid) {
+          clearAuthSession();
+          setAuthSession(null);
+          setSaved([]);
+          saveSavedRoutes([]);
+          return;
+        }
+        const remote = await fetchSavedTrips(authSession.token);
+        if (!alive) return;
+        setSaved(remote);
+        saveSavedRoutes(remote, true);
+      } catch {
+        // 일시적 네트워크 오류라면 세션을 지우지 않고 다음 진입에서 다시 확인한다.
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [authSession]);
 
   useEffect(() => {
     if (!message) return;
@@ -731,11 +1052,7 @@ export default function App() {
                             <button
                               type="button"
                               className="text-link"
-                              onClick={() =>
-                                openExternal(
-                                  `https://map.kakao.com/link/map/${encodeURIComponent(place.이름)},${place.좌표?.y},${place.좌표?.x}`,
-                                )
-                              }
+                              onClick={() => void openPlaceMap(place)}
                             >
                               지도에서 위치 보기
                             </button>
@@ -745,6 +1062,62 @@ export default function App() {
                     );
                   })}
                 </ol>
+              )}
+
+              {trip.추천_숙박 && trip.추천_숙박.length > 0 && (
+                <section className="nearby-stays" aria-labelledby="nearby-stays-title">
+                  <div className="section-heading-row">
+                    <h3 id="nearby-stays-title">가까운 숙소</h3>
+                    <span>최대 3곳</span>
+                  </div>
+                  <p className="nearby-stays-lead">
+                    접근성 정보가 확인된 숙소를 먼저 보여드려요. 표시가 없는 숙소는 예약 전에 시설을 확인해 주세요.
+                  </p>
+                  <div className="stay-list">
+                    {trip.추천_숙박.slice(0, 3).map((stay) => {
+                      const verified =
+                        stay.검증항목수 !== undefined && stay.검증항목수 > 0;
+                      return (
+                        <article className="stay-card" key={`${stay.이름}-${stay.주소 ?? ""}`}>
+                          <div>
+                            <h4>{stay.이름}</h4>
+                            <span className={verified ? "stay-status verified" : "stay-status"}>
+                              {verified ? "접근성 정보 확인" : "접근성 미확인"}
+                            </span>
+                          </div>
+                          <p>
+                            {stay.거리_m !== undefined
+                              ? stay.거리_m >= 1000
+                                ? `약 ${(stay.거리_m / 1000).toFixed(1)}km`
+                                : `약 ${stay.거리_m}m`
+                              : "거리 정보 없음"}
+                            {stay.주소 ? ` · ${stay.주소}` : ""}
+                          </p>
+                          {verified && stay.안심포인트?.length ? (
+                            <div className="facts compact">
+                              {stay.안심포인트.slice(0, 2).map((point) => (
+                                <span key={point}>{point}</span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="stay-warning">
+                              경사로·엘리베이터·객실 정보를 숙소에 확인해 주세요.
+                            </p>
+                          )}
+                          {stay.좌표?.x && stay.좌표?.y && (
+                            <button
+                              type="button"
+                              className="text-link"
+                              onClick={() => void openPlaceMap(stay)}
+                            >
+                              {settings.mapProvider === "naver" ? "네이버지도" : "카카오맵"}에서 보기
+                            </button>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
 
               {trip.장애인콜택시?.[0] && (
@@ -761,8 +1134,16 @@ export default function App() {
               )}
 
               <div className="result-actions">
-                <button type="button" onClick={saveRoute} disabled={isSaved}>
-                  {isSaved ? "저장됨" : "이 장소 저장"}
+                <button
+                  type="button"
+                  onClick={() => void saveRoute()}
+                  disabled={isSaved || saving || connecting}
+                >
+                  {isSaved
+                    ? "저장됨"
+                    : saving || connecting
+                      ? "연결하는 중"
+                      : "이 장소 저장"}
                 </button>
                 <button type="button" onClick={shareRoute}>
                   공유
@@ -791,6 +1172,13 @@ export default function App() {
           need={request.needs}
           origin={request.origin ?? ""}
           saved={saved}
+          connected={authSession !== null}
+          connecting={connecting}
+          settings={settings}
+          onConnect={() => void connectTossAccount("profile")}
+          onDisconnect={() => void disconnectTossAccount()}
+          onChangeSettings={changeAppSettings}
+          onToggleSavedAlert={(id, kind) => void changeSavedAlerts(id, kind)}
           onChooseNeed={chooseNeed}
           onChangeOrigin={changeDefaultOrigin}
           onOpenCheck={startCheck}

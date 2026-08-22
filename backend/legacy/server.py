@@ -355,6 +355,48 @@ def _place_from_accessibility(item: dict, acc: dict, needs: str, *, exact: bool 
     return place, ok
 
 
+def _nearby_stays(mapx, mapy, needs: str, limit: int = 3) -> list[dict]:
+    """목적지 주변 숙소를 접근성 확인 숙소 우선으로 돌려준다.
+
+    관광공사 무장애 상세이 있는 숙소는 검증 배지를 표시한다. 부족한 개수만 카카오
+    숙박 카테고리(AD5)로 채우되, 일반 숙소에는 접근성 미확인임을 명시한다.
+    """
+    if not mapx or not mapy:
+        return []
+
+    verified, _ = _collect_verified(
+        mapx, mapy, "숙박", limit, 50, needs, radius=15000
+    )
+    results = list(verified[:limit])
+    names = {_norm_place_name(item.get("이름", "")) for item in results}
+
+    if len(results) < limit:
+        general = apis.kakao_nearby(
+            mapx, mapy, code="AD5", radius=10000, size=min(15, limit * 4)
+        )
+        for item in general:
+            normalized = _norm_place_name(item.get("name", ""))
+            if not normalized or normalized in names:
+                continue
+            names.add(normalized)
+            results.append({
+                "이름": item.get("name") or "이름 없는 숙소",
+                "주소": item.get("addr"),
+                "전화": item.get("phone"),
+                "거리_m": item.get("dist_m"),
+                "좌표": {"x": item.get("x"), "y": item.get("y")},
+                "안심포인트": [],
+                "접근성": [],
+                "검증항목수": 0,
+                "검증": "카카오 로컬 숙박 검색 · 접근성 미확인",
+                "목적지상태": "not_verified",
+            })
+            if len(results) >= limit:
+                break
+
+    return results[:limit]
+
+
 def _recommend_destination(destination: str, needs: str, date: str, origin: str) -> dict:
     """특정 장소명을 입력했을 때 그 장소의 무장애 상세를 먼저 확인한다.
 
@@ -443,9 +485,11 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
     weather = {}
     origin_hits = []
     nearby_sub = []
+    nearby_stays = []
     if mapx and mapy:
-        with ThreadPoolExecutor(max_workers=2) as ex:
+        with ThreadPoolExecutor(max_workers=3) as ex:
             weather_future = ex.submit(apis.get_weather, mapy, mapx, date or None)
+            stays_future = ex.submit(_nearby_stays, mapx, mapy, needs, 3)
             if origin:
                 origin_future = ex.submit(apis.kakao_search, origin, 1)
                 origin_hits = origin_future.result()
@@ -453,6 +497,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
                 subway_future = ex.submit(apis.kakao_nearby, mapx, mapy, code="SW8", radius=8000, size=1)
                 nearby_sub = subway_future.result()
             weather = weather_future.result()
+            nearby_stays = stays_future.result()
     elif origin:
         origin_hits = apis.kakao_search(origin, 1)
 
@@ -462,7 +507,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
         "무장애_관광지_총": total,
         "추천_관광지": [place],
         "추천_음식점": [],
-        "추천_숙박": [],
+        "추천_숙박": nearby_stays,
         "여행일_날씨": weather,
         "안내": note,
         "검색유형": "특정 목적지",
@@ -530,10 +575,10 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
     with ThreadPoolExecutor(max_workers=3) as ex:
         f_spots = ex.submit(_collect_verified, mapx, mapy, "관광지", 6, big, needs)
         f_foods = ex.submit(_collect_verified, mapx, mapy, "음식점", 2, 30, needs)
-        f_stays = ex.submit(_collect_verified, mapx, mapy, "숙박", 1, 24, needs)
+        f_stays = ex.submit(_nearby_stays, mapx, mapy, needs, 3)
         spots, total = f_spots.result()
         foods, _ = f_foods.result()
-        stays, _ = f_stays.result()
+        stays = f_stays.result()
 
     # 근처에서 못 찾으면 반경을 넓혀 한 번 더 찾는다.
     if not spots:

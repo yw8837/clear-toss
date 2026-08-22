@@ -147,6 +147,13 @@ input {
 .region-search-row input {
   margin-top: 0;
 }
+.region-search-row input::placeholder,
+.location-search-row input::placeholder,
+.profile-origin-field input::placeholder {
+  color: #a9b3be;
+  opacity: 1;
+}
+
 input:focus,
 textarea:focus {
   outline: 3px solid rgba(111, 164, 240, 0.32);
@@ -1216,4 +1223,210 @@ body:has(input:focus, textarea:focus) .bottom-nav {
 .detail-match.none {
   color: var(--muted-strong);
   font-weight: 600;
+}
+
+/* 통합 업데이트: 계정 연결·알림·지도 설정 */
+.account-card {
+  background: #f7fbff;
+}
+.account-card.connected {
+  border-color: #b9dccb;
+  background: #f3faf6;
+}
+.account-migration-note {
+  color: #386a51;
+  font-weight: 700;
+}
+.account-disconnect {
+  margin-top: 12px;
+  color: #59636f;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settings-fieldset {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+.settings-fieldset legend {
+  margin-bottom: 9px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.settings-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.settings-choice-row button,
+.settings-toggle-row > button,
+.saved-alert-actions button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: #52606d;
+  font-weight: 750;
+}
+.settings-choice-row button.selected,
+.settings-toggle-row > button.selected,
+.saved-alert-actions button[aria-pressed="true"] {
+  border-color: #2f6fed;
+  background: #eef5ff;
+  color: #1f5dcc;
+}
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 0;
+  border-bottom: 1px solid #e4ebf3;
+}
+.settings-toggle-row > div {
+  min-width: 0;
+}
+.settings-toggle-row strong,
+.settings-toggle-row span {
+  display: block;
+}
+.settings-toggle-row strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.settings-toggle-row span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.settings-toggle-row > button {
+  flex: 0 0 58px;
+  min-height: 44px;
+}
+.saved-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.saved-item .saved-row {
+  grid-column: 1;
+}
+.saved-item .saved-delete {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.saved-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  gap: 7px;
+}
+.text-button {
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  text-align: left;
+}
+.saved-alert-actions button {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* 통합 업데이트: 목적지 주변 숙소 */
+.nearby-stays {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.nearby-stays .section-heading-row h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.nearby-stays-lead {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.stay-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 13px;
+}
+.stay-card {
+  padding: 15px;
+  border: 1px solid #dfe6ee;
+  border-radius: 15px;
+  background: #fff;
+}
+.stay-card > div:first-child {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stay-card h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.stay-card > p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.stay-status {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: #f1f3f5;
+  color: #6b7280;
+  font-size: 10px;
+  font-weight: 800;
+}
+.stay-status.verified {
+  background: #eaf7f0;
+  color: #27734e;
+}
+.facts.compact {
+  margin-top: 10px;
+}
+.stay-warning {
+  color: #7b5a28 !important;
+}
+.stay-card .text-link {
+  margin-top: 8px;
+}
+
+@media (max-width: 390px) {
+  .saved-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .saved-item .saved-row {
+    grid-column: 1;
+  }
+  .saved-alert-actions {
+    grid-column: 1 / -1;
+  }
+  .saved-item .saved-delete {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .stay-card > div:first-child {
+    display: block;
+  }
+  .stay-status {
+    display: inline-block;
+    margin-top: 7px;
+  }
 }

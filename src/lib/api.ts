@@ -3,9 +3,12 @@ import type {
   RecommendationResponse,
   ReportDraft,
   ReportReceipt,
+  SavedAlerts,
+  SavedRoute,
   TripRequest,
   TripResult,
 } from "../types";
+import { loadSavedRoutes, saveSavedRoutes } from "./storage";
 
 const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
 const apiBaseUrl = rawApiBaseUrl.replace(/\/$/, "");
@@ -47,6 +50,7 @@ const demoData: TripResult = {
       안심포인트: ["엘리베이터", "장애인 화장실", "대중교통 접근"],
       검증항목수: 3,
       검증: "공공데이터 예시",
+      좌표: { x: "126.9726", y: "37.5562" },
       허브_km: 0.6,
       허브_분: 4,
     },
@@ -56,6 +60,7 @@ const demoData: TripResult = {
       안심포인트: ["휠체어 접근", "장애인 주차", "장애인 화장실"],
       검증항목수: 3,
       검증: "공공데이터 예시",
+      좌표: { x: "126.9802", y: "37.5240" },
       허브_km: 4.3,
       허브_분: 15,
     },
@@ -67,6 +72,28 @@ const demoData: TripResult = {
       검증: "공공데이터 예시",
       허브_km: 4.8,
       허브_분: 18,
+    },
+  ],
+  추천_숙박: [
+    {
+      이름: "서울역 인근 숙소",
+      주소: "서울특별시 중구",
+      거리_m: 640,
+      좌표: { x: "126.9715", y: "37.5551" },
+      안심포인트: ["엘리베이터", "장애인 객실"],
+      검증항목수: 2,
+      검증: "한국관광공사 무장애 여행정보",
+      목적지상태: "verified",
+    },
+    {
+      이름: "남대문 인근 숙소",
+      주소: "서울특별시 중구",
+      거리_m: 1200,
+      좌표: { x: "126.9762", y: "37.5600" },
+      안심포인트: [],
+      검증항목수: 0,
+      검증: "카카오 로컬 숙박 검색 · 접근성 미확인",
+      목적지상태: "not_verified",
     },
   ],
   코스_동선: [
@@ -105,6 +132,170 @@ function withDemoMeta(data: TripResult): RecommendationResponse {
       placeCount: data.추천_관광지?.length ?? 0,
     },
   };
+}
+
+async function readError(response: Response, fallback: string): Promise<Error> {
+  const payload = await response.json().catch(() => null);
+  const detail =
+    payload && typeof payload.detail === "string" ? payload.detail : fallback;
+  return new Error(detail);
+}
+
+function authHeaders(token: string): HeadersInit {
+  return {
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+}
+
+export interface AuthStatus {
+  loginEnabled: boolean;
+  messagingEnabled: boolean;
+}
+
+export interface ConnectedSession {
+  sessionToken: string;
+  expiresAt: string;
+}
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl) {
+    return { loginEnabled: import.meta.env.DEV, messagingEnabled: false };
+  }
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/status`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw await readError(response, "계정 연결 상태를 확인하지 못했어요.");
+  const payload = await response.json();
+  return {
+    loginEnabled: payload?.data?.loginEnabled === true,
+    messagingEnabled: payload?.data?.messagingEnabled === true,
+  };
+}
+
+export async function exchangeTossLogin(
+  authorizationCode: string,
+  referrer: "DEFAULT" | "SANDBOX",
+): Promise<ConnectedSession> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) {
+    return {
+      sessionToken: `demo-session-${crypto.randomUUID()}`,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    };
+  }
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/toss/exchange`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ authorizationCode, referrer }),
+  });
+  if (!response.ok) throw await readError(response, "토스 계정을 연결하지 못했어요.");
+  const payload = await response.json();
+  if (!payload?.data?.sessionToken || !payload?.data?.expiresAt) {
+    throw new Error("계정 연결 결과가 올바르지 않아요.");
+  }
+  return payload.data as ConnectedSession;
+}
+
+export async function verifyAuthSession(token: string): Promise<boolean> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) return token.startsWith("demo-session-");
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/session`, {
+    headers: authHeaders(token),
+  });
+  return response.ok;
+}
+
+export async function disconnectAuthSession(token: string): Promise<void> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) return;
+  const response = await fetch(`${apiBaseUrl}/api/v1/auth/session`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw await readError(response, "계정 연결을 해제하지 못했어요.");
+}
+
+export async function fetchSavedTrips(token: string): Promise<SavedRoute[]> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) return loadSavedRoutes();
+  const response = await fetch(`${apiBaseUrl}/api/v1/saved-trips`, {
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw await readError(response, "저장한 여행을 불러오지 못했어요.");
+  const payload = await response.json();
+  return Array.isArray(payload?.data) ? (payload.data as SavedRoute[]) : [];
+}
+
+export async function createSavedTrip(
+  token: string,
+  item: SavedRoute,
+  alerts: SavedAlerts,
+): Promise<SavedRoute> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) {
+    const saved = [{ ...item, alerts }, ...loadSavedRoutes().filter((row) => row.id !== item.id)].slice(0, 20);
+    saveSavedRoutes(saved);
+    return saved[0];
+  }
+  const response = await fetch(`${apiBaseUrl}/api/v1/saved-trips`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({
+      id: item.id,
+      request: item.request,
+      result: item.result,
+      weatherAlert: alerts.weather,
+      placeAlert: alerts.place,
+      notificationAgreed: alerts.agreed,
+    }),
+  });
+  if (!response.ok) throw await readError(response, "여행을 저장하지 못했어요.");
+  const payload = await response.json();
+  return payload.data as SavedRoute;
+}
+
+export async function deleteSavedTrip(token: string, id: string): Promise<void> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) {
+    saveSavedRoutes(loadSavedRoutes().filter((item) => item.id !== id));
+    return;
+  }
+  const response = await fetch(`${apiBaseUrl}/api/v1/saved-trips/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  if (!response.ok) throw await readError(response, "저장한 여행을 지우지 못했어요.");
+}
+
+export async function updateSavedTripAlerts(
+  token: string,
+  id: string,
+  alerts: SavedAlerts,
+): Promise<SavedRoute> {
+  validateApiBaseUrl();
+  if (!apiBaseUrl && import.meta.env.DEV) {
+    const items = loadSavedRoutes().map((item) =>
+      item.id === id ? { ...item, alerts } : item,
+    );
+    saveSavedRoutes(items);
+    const found = items.find((item) => item.id === id);
+    if (!found) throw new Error("저장한 여행을 찾지 못했어요.");
+    return found;
+  }
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/saved-trips/${encodeURIComponent(id)}/alerts`,
+    {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(alerts),
+    },
+  );
+  if (!response.ok) throw await readError(response, "알림 설정을 저장하지 못했어요.");
+  const payload = await response.json();
+  return payload.data as SavedRoute;
 }
 
 export async function recommendTrip(
