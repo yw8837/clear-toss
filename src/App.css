@@ -323,8 +323,8 @@ textarea:focus {
 
 /* 정보 없음 안내 */
 .coverage-notice {
-  margin: 16px 0 4px;
-  padding: 18px;
+  margin: 12px 0 4px;
+  padding: 14px 16px;
   border-radius: 16px;
   background: #fff8ec;
   border: 1px solid #f2e2c6;
@@ -349,9 +349,9 @@ textarea:focus {
   color: #4a565f;
 }
 .coverage-notice h3 {
-  margin: 12px 0 8px;
-  font-size: 16px;
-  letter-spacing: -0.6px;
+  margin: 0 0 6px;
+  font-size: 15px;
+  letter-spacing: -0.4px;
 }
 .coverage-notice p {
   margin: 0 0 8px;
@@ -1429,6 +1429,9 @@ body:has(input:focus, textarea:focus) .bottom-nav {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 12px;
+}
+.place-map-row {
+  margin: 12px 0 4px;
 }
 .stay-action-button {
   min-height: 48px;

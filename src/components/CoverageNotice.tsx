@@ -51,9 +51,6 @@ export default function CoverageNotice({
 
   return (
     <section className={`coverage-notice ${coverage}`} aria-live="polite">
-      <span className="coverage-mark" aria-hidden="true">
-        {coverage === "not_found" ? "?" : "!"}
-      </span>
       <h3>{copy.title}</h3>
       <p>{copy.body}</p>
       {bridge && <p className="coverage-bridge">{bridge}</p>}

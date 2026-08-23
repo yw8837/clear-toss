@@ -1026,13 +1026,15 @@ export default function App() {
                 </div>
               )}
 
-              <CoverageNotice
-                coverage={coverage}
-                region={trip.지역}
-                place={displayPlace}
-                onReport={() => setReportOpen(true)}
-                onRetry={() => regionInputRef.current?.focus()}
-              />
+              {coverage === "not_found" && (
+                <CoverageNotice
+                  coverage={coverage}
+                  region={trip.지역}
+                  place={displayPlace}
+                  onReport={() => setReportOpen(true)}
+                  onRetry={() => regionInputRef.current?.focus()}
+                />
+              )}
 
               {rows.length > 0 && (
                 <ol className="place-list">
@@ -1097,20 +1099,40 @@ export default function App() {
                           <p className="source-info">
                             출처 · {place.검증 ?? "공공데이터"}
                           </p>
-                          {place.좌표?.x && place.좌표?.y && (
-                            <button
-                              type="button"
-                              className="text-link"
-                              onClick={() => void openPlaceMap(place)}
-                            >
-                              지도에서 위치 보기
-                            </button>
-                          )}
                         </article>
                       </li>
                     );
                   })}
                 </ol>
+              )}
+
+              {rows.length > 0 && (
+                <div className="stay-action-row place-map-row">
+                  <button
+                    type="button"
+                    className="stay-action-button"
+                    onClick={() => void openRegionMap(searchedQuery || trip.지역)}
+                  >
+                    지도 보기
+                  </button>
+                  <button
+                    type="button"
+                    className="stay-action-button"
+                    onClick={() => void openNearbyStaysMap(trip.지역)}
+                  >
+                    근처 숙소
+                  </button>
+                </div>
+              )}
+
+              {coverage !== "not_found" && (
+                <CoverageNotice
+                  coverage={coverage}
+                  region={trip.지역}
+                  place={displayPlace}
+                  onReport={() => setReportOpen(true)}
+                  onRetry={() => regionInputRef.current?.focus()}
+                />
               )}
 
               {trip.추천_숙박 !== undefined && (
@@ -1167,22 +1189,6 @@ export default function App() {
                         </article>
                       );
                     })}
-                  </div>
-                  <div className="stay-action-row">
-                    <button
-                      type="button"
-                      className="stay-action-button"
-                      onClick={() => void openNearbyStaysMap(request.region)}
-                    >
-                      근처 숙소
-                    </button>
-                    <button
-                      type="button"
-                      className="stay-action-button"
-                      onClick={() => void openRegionMap(request.region)}
-                    >
-                      지도 보기
-                    </button>
                   </div>
                 </section>
               )}
