@@ -489,6 +489,23 @@ export default function App() {
     await openExternal(mapUrl);
   }
 
+  async function openNearbyStaysMap(region: string) {
+    const keyword = `${region} 숙소`.trim();
+    if (!region) return;
+
+    let session = authSession;
+    if (!session && readMapOpenCount() >= 2) {
+      session = await connectTossAccount("map");
+      if (!session) return;
+    }
+    if (!session) recordMapOpen();
+    const mapUrl =
+      settings.mapProvider === "naver"
+        ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
+        : `https://map.kakao.com/link/search/${encodeURIComponent(keyword)}`;
+    await openExternal(mapUrl);
+  }
+
   function changeAppSettings(next: AppSettings) {
     setSettings(next);
     saveAppSettings(next);
@@ -829,7 +846,7 @@ export default function App() {
                   />
                 </label>
                 <label className="field">
-                  출발 지역 (선택)
+                  출발하는 곳 (선택)
                   <input
                     value={request.origin ?? ""}
                     onChange={(event) =>
@@ -1064,14 +1081,16 @@ export default function App() {
                 </ol>
               )}
 
-              {trip.추천_숙박 && trip.추천_숙박.length > 0 && (
+              {trip.추천_숙박 !== undefined && (
                 <section className="nearby-stays" aria-labelledby="nearby-stays-title">
                   <div className="section-heading-row">
                     <h3 id="nearby-stays-title">가까운 숙소</h3>
-                    <span>최대 3곳</span>
+                    {trip.추천_숙박.length > 0 && <span>최대 3곳</span>}
                   </div>
                   <p className="nearby-stays-lead">
-                    접근성 정보가 확인된 숙소를 먼저 보여드려요. 표시가 없는 숙소는 예약 전에 시설을 확인해 주세요.
+                    {trip.추천_숙박.length > 0
+                      ? "접근성 정보가 확인된 숙소를 먼저 보여드려요. 표시가 없는 숙소는 예약 전에 시설을 확인해 주세요."
+                      : "확인된 숙소 정보가 아직 없어요. 지도에서 이 지역의 숙소를 직접 살펴볼 수 있어요."}
                   </p>
                   <div className="stay-list">
                     {trip.추천_숙박.slice(0, 3).map((stay) => {
@@ -1117,6 +1136,13 @@ export default function App() {
                       );
                     })}
                   </div>
+                  <button
+                    type="button"
+                    className="stay-map-button"
+                    onClick={() => void openNearbyStaysMap(request.region)}
+                  >
+                    {settings.mapProvider === "naver" ? "네이버지도" : "카카오맵"}에서 근처 숙소 보기
+                  </button>
                 </section>
               )}
 

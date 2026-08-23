@@ -149,7 +149,10 @@ input {
 }
 .region-search-row input::placeholder,
 .location-search-row input::placeholder,
-.profile-origin-field input::placeholder {
+.profile-origin-field input::placeholder,
+.field input::placeholder,
+input::placeholder,
+textarea::placeholder {
   color: #a9b3be;
   opacity: 1;
 }
@@ -472,7 +475,7 @@ textarea:focus {
   border: 0;
   background: transparent;
   color: var(--blue);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 800;
   padding: 10px 0;
   text-align: left;
@@ -1404,6 +1407,17 @@ body:has(input:focus, textarea:focus) .bottom-nav {
 }
 .stay-card .text-link {
   margin-top: 8px;
+}
+.stay-map-button {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border: 1px solid #cdd6e0;
+  border-radius: 14px;
+  background: #f3f6fa;
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 800;
 }
 
 @media (max-width: 390px) {
