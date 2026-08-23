@@ -226,7 +226,7 @@ export default function App() {
         ...prev,
         details: current.includes(option)
           ? current.filter((item) => item !== option)
-          : [...current, option].slice(0, 4),
+          : [...current, option],
       };
     });
   }
@@ -492,6 +492,23 @@ export default function App() {
   async function openNearbyStaysMap(region: string) {
     const keyword = `${region} 숙소`.trim();
     if (!region) return;
+
+    let session = authSession;
+    if (!session && readMapOpenCount() >= 2) {
+      session = await connectTossAccount("map");
+      if (!session) return;
+    }
+    if (!session) recordMapOpen();
+    const mapUrl =
+      settings.mapProvider === "naver"
+        ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
+        : `https://map.kakao.com/link/search/${encodeURIComponent(keyword)}`;
+    await openExternal(mapUrl);
+  }
+
+  async function openRegionMap(region: string) {
+    const keyword = region.trim();
+    if (!keyword) return;
 
     let session = authSession;
     if (!session && readMapOpenCount() >= 2) {
@@ -894,7 +911,16 @@ export default function App() {
                 {detailOpen ? (
                   <>
                     <div className="chip-row">
-                      {DETAIL_OPTIONS.map((option) => {
+                      {[...DETAIL_OPTIONS]
+                        .sort((a, b) => {
+                          const sa = DETAIL_SUGGESTION[request.needs].indexOf(a);
+                          const sb = DETAIL_SUGGESTION[request.needs].indexOf(b);
+                          const ra = sa === -1 ? Number.MAX_SAFE_INTEGER : sa;
+                          const rb = sb === -1 ? Number.MAX_SAFE_INTEGER : sb;
+                          if (ra !== rb) return ra - rb;
+                          return DETAIL_OPTIONS.indexOf(a) - DETAIL_OPTIONS.indexOf(b);
+                        })
+                        .map((option) => {
                         const chosen = details.includes(option);
                         const suggested =
                           DETAIL_SUGGESTION[request.needs].includes(option);
@@ -918,8 +944,9 @@ export default function App() {
                       })}
                     </div>
                     <p className="filter-hint">
-                      고른 시설이 있는 곳을 위쪽에 보여줘요. 다 맞는 곳이 없어도
-                      결과는 그대로 나와요. 최대 4개까지 고를 수 있어요.
+                      고른 시설 중 하나라도 있는 곳을 위쪽에 보여줘요. 다 맞는
+                      곳이 없어도 결과는 그대로 나와요. 필요한 시설을 모두 고를 수
+                      있어요.
                     </p>
                   </>
                 ) : (
@@ -975,7 +1002,7 @@ export default function App() {
                 <p className="detail-summary">
                   {matchedCount > 0
                     ? `고른 시설이 확인된 곳 ${matchedCount}곳을 위에 두었어요.`
-                    : "고른 시설이 확인된 곳은 아직 없어요. 가까운 순서로 보여드려요."}
+                    : "고른 시설이 확인된 곳은 아직 없어요. 비슷한 조건의 근처 관광지를 가까운 순서로 보여드려요."}
                 </p>
               )}
 
@@ -1136,13 +1163,22 @@ export default function App() {
                       );
                     })}
                   </div>
-                  <button
-                    type="button"
-                    className="stay-map-button"
-                    onClick={() => void openNearbyStaysMap(request.region)}
-                  >
-                    {settings.mapProvider === "naver" ? "네이버지도" : "카카오맵"}에서 근처 숙소 보기
-                  </button>
+                  <div className="stay-action-row">
+                    <button
+                      type="button"
+                      className="stay-action-button"
+                      onClick={() => void openNearbyStaysMap(request.region)}
+                    >
+                      근처 숙소
+                    </button>
+                    <button
+                      type="button"
+                      className="stay-action-button"
+                      onClick={() => void openRegionMap(request.region)}
+                    >
+                      지도 보기
+                    </button>
+                  </div>
                 </section>
               )}
 

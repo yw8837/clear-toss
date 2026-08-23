@@ -1419,6 +1419,21 @@ body:has(input:focus, textarea:focus) .bottom-nav {
   font-size: 15px;
   font-weight: 800;
 }
+.stay-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.stay-action-button {
+  min-height: 48px;
+  border: 1px solid #cdd6e0;
+  border-radius: 14px;
+  background: #f3f6fa;
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 800;
+}
 
 @media (max-width: 390px) {
   .saved-item {
