@@ -3,6 +3,7 @@ import type { Coverage } from "../types";
 interface Props {
   coverage: Coverage;
   region: string;
+  place?: string;
   onReport: () => void;
   onRetry?: () => void;
 }
@@ -32,11 +33,21 @@ const COPY: Record<
 export default function CoverageNotice({
   coverage,
   region,
+  place,
   onReport,
   onRetry,
 }: Props) {
   const copy = COPY[coverage];
   if (!copy) return null;
+
+  // 입력한 장소 정보가 없을 때, 근처 지역 정보로 이어진다는 흐름을 안내한다.
+  const showBridge =
+    (coverage === "partial" || coverage === "empty") && !!place && !!region;
+  const bridge = showBridge
+    ? place === region
+      ? `대신 근처 비슷한 시설의 관광지를 ${region}의 정보로 이어서 보여드려요.`
+      : `${place}의 정보는 아직 없어요. 대신 근처 비슷한 시설의 관광지를 ${region}의 정보로 이어서 보여드려요.`
+    : "";
 
   return (
     <section className={`coverage-notice ${coverage}`} aria-live="polite">
@@ -45,6 +56,7 @@ export default function CoverageNotice({
       </span>
       <h3>{copy.title}</h3>
       <p>{copy.body}</p>
+      {bridge && <p className="coverage-bridge">{bridge}</p>}
       {copy.extra && <p className="coverage-extra">{copy.extra}</p>}
       <div className="coverage-actions">
         {coverage === "not_found" ? (

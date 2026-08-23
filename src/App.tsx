@@ -13,7 +13,7 @@ import {
   verifyAuthSession,
   type ReportLocation,
 } from "./lib/api";
-import { sortByDetails } from "./lib/detail";
+import { sortByDetails, spacePlaceName } from "./lib/detail";
 import { resolveEntryPath } from "./lib/entry";
 import {
   openExternal,
@@ -164,6 +164,7 @@ export default function App() {
     date: todayString(),
   });
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [saved, setSaved] = useState<SavedRoute[]>(initialSaved);
   const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuth);
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
@@ -185,9 +186,11 @@ export default function App() {
   const details = useMemo(() => request.details ?? [], [request.details]);
   // 결과에 실제로 반영된 검색어 기준으로 목적지를 맨 위에 고정한다.
   const searchedRegion = trip?.지역 ?? "";
+  // 사용자가 입력한 검색어를 그대로 헤더에 쓴다(예: "해운대해수욕장" → "해운대 해수욕장").
+  const displayPlace = spacePlaceName(searchedQuery) || searchedRegion;
   const rows = useMemo(
-    () => sortByDetails(trip?.추천_관광지 ?? [], details, searchedRegion),
-    [trip, details, searchedRegion],
+    () => sortByDetails(trip?.추천_관광지 ?? [], details, searchedQuery || searchedRegion),
+    [trip, details, searchedQuery, searchedRegion],
   );
   const places = rows.map((row) => row.place);
   const matchedCount = rows.filter((row) => row.matched.length > 0).length;
@@ -290,6 +293,7 @@ export default function App() {
       details,
     });
     try {
+      setSearchedQuery(request.region.trim());
       setResponse(
         await recommendTrip({ ...request, region: request.region.trim() }),
       );
@@ -994,7 +998,7 @@ export default function App() {
               <div className="result-title">
                 <div>
                   <p className="kicker">{needSummary[request.needs]}</p>
-                  <h2>{trip.지역}에서 확인된 정보</h2>
+                  <h2>{displayPlace}에서 확인된 정보</h2>
                 </div>
               </div>
 
@@ -1025,6 +1029,7 @@ export default function App() {
               <CoverageNotice
                 coverage={coverage}
                 region={trip.지역}
+                place={displayPlace}
                 onReport={() => setReportOpen(true)}
                 onRetry={() => regionInputRef.current?.focus()}
               />

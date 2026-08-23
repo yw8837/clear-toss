@@ -4,6 +4,60 @@ import {
   type Place,
 } from "../types";
 
+/**
+ * 사용자가 붙여 쓴 장소명을 읽기 좋게 띄운다.
+ * 예: "해운대해수욕장" → "해운대 해수욕장".
+ * 흔한 장소 접미어를 앞말과 분리한다. 이미 띄어쓰기가 있으면 그대로 둔다.
+ */
+const PLACE_SUFFIXES = [
+  "해수욕장",
+  "해변",
+  "국립공원",
+  "공원",
+  "전통시장",
+  "시장",
+  "박물관",
+  "미술관",
+  "과학관",
+  "전망대",
+  "터미널",
+  "기차역",
+  "케이블카",
+  "온천",
+  "폭포",
+  "계곡",
+  "저수지",
+  "유원지",
+  "휴양림",
+  "수목원",
+  "식물원",
+  "동물원",
+  "아쿠아리움",
+  "테마파크",
+  "놀이공원",
+  "리조트",
+  "관광단지",
+  "관광특구",
+  "문화마을",
+  "벽화마을",
+  "한옥마을",
+  "성당",
+  "대성당",
+  "향교",
+];
+
+export function spacePlaceName(raw: string): string {
+  const value = (raw ?? "").trim();
+  if (!value || /\s/.test(value)) return value;
+  for (const suffix of PLACE_SUFFIXES) {
+    if (value.length > suffix.length && value.endsWith(suffix)) {
+      const head = value.slice(0, value.length - suffix.length);
+      if (head.length >= 2) return `${head} ${suffix}`;
+    }
+  }
+  return value;
+}
+
 /** 한 장소가 선택한 세부 조건을 몇 개 만족하는지 센다. */
 export function matchedDetails(
   place: Place,

@@ -365,6 +365,11 @@ textarea:focus {
 .coverage-extra {
   font-weight: 700;
 }
+.coverage-bridge {
+  margin-top: 6px;
+  font-weight: 700;
+  color: #4b5563;
+}
 .coverage-actions {
   margin-top: 12px;
 }
