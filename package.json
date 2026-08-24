@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "typecheck": "tsc -b",
     "verify:release-env": "node scripts/verify-release-env.mjs",
+    "check:ads": "node scripts/check-ad-integration.mjs",
     "build": "npm run typecheck && npm run verify:release-env && vite build && ait build",
     "lint": "eslint .",
     "format": "prettier --write .",
