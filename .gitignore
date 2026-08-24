@@ -8,6 +8,7 @@ backend/.env
 backend/__pycache__/
 backend/**/*.pyc
 .omc/
+.worktrees/
 
 shots/
 shots_store/
