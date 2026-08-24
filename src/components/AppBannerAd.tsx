@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  attachResultBannerAd,
-  type ResultBannerAdHandle,
+  attachAppBannerAd,
+  type AppBannerAdHandle,
 } from "../lib/platform";
 
 const adMode = (import.meta.env.VITE_TOSS_BANNER_AD_MODE ?? "off").trim();
@@ -10,19 +10,23 @@ const adGroupId =
     ? ""
     : (import.meta.env.VITE_TOSS_BANNER_AD_GROUP_ID ?? "").trim();
 
-export default function ResultBannerAd() {
+type Props = {
+  suspended?: boolean;
+};
+
+export default function AppBannerAd({ suspended = false }: Props) {
   const targetRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
 
   useEffect(() => {
+    setRendered(false);
     const target = targetRef.current;
-    if (!target || !adGroupId) return;
+    if (!target || !adGroupId || suspended) return;
 
     let cancelled = false;
-    let handle: ResultBannerAdHandle | null = null;
-    setRendered(false);
+    let handle: AppBannerAdHandle | null = null;
 
-    void attachResultBannerAd(target, adGroupId, {
+    void attachAppBannerAd(target, adGroupId, {
       onRendered: () => {
         if (!cancelled) setRendered(true);
       },
@@ -38,16 +42,18 @@ export default function ResultBannerAd() {
       cancelled = true;
       handle?.destroy();
     };
-  }, []);
+  }, [suspended]);
 
   if (!adGroupId) return null;
 
+  const visible = rendered && !suspended;
   return (
-    <div
-      className={`result-banner-ad${rendered ? " is-rendered" : ""}`}
-      aria-hidden={!rendered}
+    <aside
+      className={`app-banner-ad${visible ? " is-rendered" : ""}`}
+      aria-hidden={!visible}
+      aria-label="광고"
     >
-      <div className="result-banner-ad__target" ref={targetRef} />
-    </div>
+      <div className="app-banner-ad__target" ref={targetRef} />
+    </aside>
   );
 }

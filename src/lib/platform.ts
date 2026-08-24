@@ -10,12 +10,12 @@ type AppsInTossModule = typeof import("@apps-in-toss/web-framework");
 
 let modulePromise: Promise<AppsInTossModule | null> | null = null;
 
-export type ResultBannerAdCallbacks = {
+export type AppBannerAdCallbacks = {
   onRendered: () => void;
   onFailed: () => void;
 };
 
-export type ResultBannerAdHandle = {
+export type AppBannerAdHandle = {
   destroy: () => void;
 };
 
@@ -66,16 +66,16 @@ async function initializeTossAds(sdk: AppsInTossModule): Promise<boolean> {
   return tossAdsInitialization;
 }
 
-/** 검색 결과 끝에 붙는 리스트형 배너를 초기화하고 부착한다.
+/** 앱의 일반 화면 하단에 고정되는 리스트형 배너를 초기화하고 부착한다.
  *
  * 광고는 부가 기능이므로 미지원·초기화 실패·No Fill을 호출자 상태로만
  * 전달하고 검색이나 저장 흐름으로 예외를 흘려보내지 않는다.
  */
-export async function attachResultBannerAd(
+export async function attachAppBannerAd(
   target: HTMLElement,
   adGroupId: string,
-  callbacks: ResultBannerAdCallbacks,
-): Promise<ResultBannerAdHandle | null> {
+  callbacks: AppBannerAdCallbacks,
+): Promise<AppBannerAdHandle | null> {
   const sdk = await loadSdk();
   if (!sdk || !adGroupId.trim()) return null;
 

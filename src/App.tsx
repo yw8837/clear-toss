@@ -45,7 +45,7 @@ import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
-import ResultBannerAd from "./components/ResultBannerAd";
+import AppBannerAd from "./components/AppBannerAd";
 import {
   DETAIL_OPTIONS,
   DETAIL_SUGGESTION,
@@ -1236,7 +1236,6 @@ export default function App() {
                 </button>
                 .
               </p>
-              <ResultBannerAd />
             </section>
           )}
         </>
@@ -1265,6 +1264,8 @@ export default function App() {
       {tab === "about" && (
         <DataSources onReport={() => setReportOpen(true)} />
       )}
+
+      <AppBannerAd suspended={reportOpen} />
 
       <nav className="bottom-nav" aria-label="주요 메뉴">
         {(

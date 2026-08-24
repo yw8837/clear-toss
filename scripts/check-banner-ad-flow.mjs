@@ -7,68 +7,81 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
+async function expectSingleVisibleBanner(label, { sameAs, differentFrom } = {}) {
+  await page.waitForFunction(
+    ({ sameAs: expected, differentFrom: previous }) => {
+      const banner = document.querySelector(".app-banner-ad.is-rendered");
+      const slot = banner?.querySelector("[data-ait-slot-id]");
+      const slotId = slot?.getAttribute("data-ait-slot-id");
+      if (!banner || !slotId || banner.getBoundingClientRect().height === 0) {
+        return false;
+      }
+      if (expected && slotId !== expected) return false;
+      if (previous && slotId === previous) return false;
+      return true;
+    },
+    { sameAs, differentFrom },
+    { timeout: 5_000 },
+  );
+
+  const banner = page.locator(".app-banner-ad.is-rendered");
+  const slots = page.locator(".app-banner-ad [data-ait-slot-id]");
+  if ((await slots.count()) !== 1) {
+    throw new Error(`${label}: SDK 배너가 정확히 하나 렌더되지 않았습니다.`);
+  }
+  const box = await banner.boundingBox();
+  const navBox = await page.locator(".bottom-nav").boundingBox();
+  if (!box || !navBox || box.y + box.height > navBox.y) {
+    throw new Error(`${label}: 광고가 하단 메뉴와 겹칩니다.`);
+  }
+  return await slots.getAttribute("data-ait-slot-id");
+}
+
 try {
-  const runSearch = async ({ forceNoFill = false } = {}) => {
-    await page.goto(new URL("/check", BASE).toString(), {
-      waitUntil: "networkidle",
-    });
-    if (forceNoFill) {
-      await page.evaluate(() => {
-        window.__ait.patch("ads", { forceNoFill: true });
-      });
-    }
-    await page.locator("#region-input").fill("서울로7017");
-    await page.locator("form").evaluate((form) => {
-      if (form instanceof HTMLFormElement) form.requestSubmit();
-    });
-    await page.locator(".results").waitFor({
-      state: "visible",
-      timeout: 30_000,
-    });
-  };
-
   await page.goto(BASE, { waitUntil: "networkidle" });
-  if ((await page.locator(".result-banner-ad").count()) !== 0) {
-    throw new Error("첫 화면에 광고 영역이 생겼습니다.");
-  }
+  const persistentSlotId = await expectSingleVisibleBanner("홈");
 
-  await runSearch();
-  await page
-    .locator(".result-banner-ad.is-rendered")
-    .waitFor({ state: "visible", timeout: 5_000 });
-  if (
-    (await page.locator(".result-banner-ad [data-ait-slot-id]").count()) !== 1
-  ) {
-    throw new Error("검색 결과에 단일 SDK 배너가 렌더되지 않았습니다.");
-  }
+  await page.getByRole("button", { name: "알아보기", exact: true }).click();
+  await expectSingleVisibleBanner("알아보기", { sameAs: persistentSlotId });
 
-  const orderIsCorrect = await page.evaluate(() => {
-    const disclaimer = document.querySelector(".disclaimer");
-    const ad = document.querySelector(".result-banner-ad");
-    return Boolean(
-      disclaimer &&
-        ad &&
-        (disclaimer.compareDocumentPosition(ad) &
-          Node.DOCUMENT_POSITION_FOLLOWING),
-    );
+  await page.getByRole("button", { name: "앱 정보", exact: true }).click();
+  await expectSingleVisibleBanner("앱 정보", { sameAs: persistentSlotId });
+
+  await page.getByRole("button", { name: "내 정보와 앱 설정 보기" }).click();
+  await expectSingleVisibleBanner("내 정보", { sameAs: persistentSlotId });
+
+  await page.getByRole("button", { name: "앱 정보", exact: true }).click();
+  await page.getByRole("button", { name: "제보하기", exact: true }).click();
+  await page.locator(".sheet-backdrop").waitFor({ state: "visible" });
+  if (await page.locator(".app-banner-ad").isVisible()) {
+    throw new Error("제보 모달 위에 광고가 노출됩니다.");
+  }
+  await page.getByRole("button", { name: "제보 닫기", exact: true }).click();
+  const resumedSlotId = await expectSingleVisibleBanner("제보 모달 닫기 후", {
+    differentFrom: persistentSlotId,
   });
-  if (!orderIsCorrect) {
-    throw new Error("광고가 결과 안내·제보 문구보다 앞에 배치됐습니다.");
-  }
 
-  await runSearch({ forceNoFill: true });
-  await page.waitForTimeout(300);
-  const failedBox = page.locator(".result-banner-ad");
-  if (
-    (await failedBox.count()) !== 1 ||
-    (await failedBox.evaluate(
-      (element) => element.getBoundingClientRect().height,
-    )) !== 0
-  ) {
-    throw new Error("No Fill 광고 영역이 완전히 접히지 않았습니다.");
-  }
+  await page.evaluate(() => {
+    window.__ait.patch("ads", { forceNoFill: true });
+  });
+  await page.getByRole("button", { name: "제보하기", exact: true }).click();
+  await page.getByRole("button", { name: "제보 닫기", exact: true }).click();
+  await page.waitForFunction(
+    (previous) => {
+      const banner = document.querySelector(".app-banner-ad");
+      const slot = banner?.querySelector("[data-ait-slot-id]");
+      return (
+        banner?.getBoundingClientRect().height === 0 &&
+        slot?.getAttribute("data-ait-slot-id") !== previous
+      );
+    },
+    resumedSlotId,
+    { timeout: 5_000 },
+  );
 
-  console.log("통과: 결과 배너 성공·No Fill·단일 배치를 확인했습니다.");
+  console.log(
+    "통과: 모든 일반 화면의 영속 고정 배너·단일 슬롯·모달 보호·No Fill 접힘을 확인했습니다.",
+  );
 } finally {
   await browser.close();
 }
