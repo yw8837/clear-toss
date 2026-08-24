@@ -16,7 +16,8 @@
 | 통합 업데이트 번들 | 운영 API 기준 생성 검증 완료, 콘솔 로그인·알림 설정 후 최종 재빌드 필요 |
 | 운영 API | `https://clearroute-api-production.up.railway.app` |
 | 데이터 | Supabase 우선 조회와 한국관광공사·기상청·카카오 등 외부 API 보완 |
-| 광고와 결제 | 미적용 |
+| 배너 광고 | 검색 결과 맨 아래 1개 연동, 콘솔 운영 광고 그룹 ID 주입 후 출시 |
+| 결제 | 미적용 |
 
 > **업로드 주의:** 토스 로그인과 스마트 발송의 콘솔·Railway 설정이 끝나기 전에는 통합 `clearroute.ait`를 출시하지 않습니다. 새 버전에서는 저장하기와 세 번째 지도 보기가 토스 계정 연결을 사용합니다.
 
@@ -93,14 +94,28 @@ python3 backend/scripts/smoke_release_api.py
 
 Railway API 서비스는 `backend/Dockerfile`의 기본 명령을 사용합니다. 알림 예약 서비스는 같은 이미지에서 `python -m app.notification_worker`를 한국시간 09:00·21:00에 실행합니다. 자세한 환경변수와 콜백 URL은 [백엔드·알림 배포 문서](docs/BACKEND_DEPLOYMENT.md)를 따릅니다.
 
-최종 앱 번들은 앱인토스에서 승인된 알림 동의문 코드까지 넣어 생성합니다.
+최종 앱 번들은 앱인토스에서 승인된 알림 동의문 코드와 콘솔에서 발급한 리스트형 배너 광고 그룹 ID를 넣어 생성합니다.
 
 ```bash
 VITE_API_BASE_URL=https://clearroute-api-production.up.railway.app \
 VITE_TOSS_NOTIFICATION_TEMPLATE_CODE=approved_template_code \
+VITE_TOSS_BANNER_AD_MODE=live \
+VITE_TOSS_BANNER_AD_GROUP_ID=console_issued_banner_ad_group_id \
 VITE_ALLOW_DEMO=false \
 npm run build
 ```
+
+QR 테스트 번들은 운영 광고 ID 대신 공식 테스트 ID만 사용합니다.
+
+```bash
+VITE_API_BASE_URL=https://clearroute-api-production.up.railway.app \
+VITE_TOSS_BANNER_AD_MODE=test \
+VITE_TOSS_BANNER_AD_GROUP_ID=ait-ad-test-banner-id \
+VITE_ALLOW_DEMO=false \
+npm run build
+```
+
+광고는 첫 진입이나 검색 중에는 나타나지 않고, 검색 결과의 핵심 정보와 저장·공유·제보 안내를 모두 지난 뒤 한 번만 표시됩니다. 광고 로드 실패나 No Fill이면 빈 영역도 남기지 않습니다.
 
 ## 보안 원칙
 

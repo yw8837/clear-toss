@@ -50,6 +50,28 @@ Get-Item .\clearroute.ait
 
 성공하면 프로젝트 최상단에 `clearroute.ait`가 생깁니다. 공식 제한은 **압축 해제 기준 100MB 이하**입니다. 현재 번들은 약 0.7MB입니다. 수정할 때마다 이전 `.ait`가 아니라 새로 빌드한 파일을 업로드하세요.
 
+### 배너 광고가 포함된 번들
+
+사업자·정산 정보 검토가 끝나면 앱인토스 콘솔의 인앱 광고 메뉴에서 **WebView 리스트형 배너 광고 그룹**을 1개 만듭니다. 발급된 광고 그룹 ID가 광고 네트워크에 등록되기까지 최대 2시간이 걸릴 수 있습니다.
+
+개발과 QR 테스트에는 운영 ID를 사용하지 말고 공식 테스트 ID로 빌드합니다.
+
+```powershell
+$env:VITE_TOSS_BANNER_AD_MODE='test'
+$env:VITE_TOSS_BANNER_AD_GROUP_ID='ait-ad-test-banner-id'
+npm run build
+```
+
+검수를 요청할 실제 출시 번들은 콘솔 ID로 다시 만듭니다.
+
+```powershell
+$env:VITE_TOSS_BANNER_AD_MODE='live'
+$env:VITE_TOSS_BANNER_AD_GROUP_ID='콘솔에서_발급한_리스트형_배너_ID'
+npm run build
+```
+
+`test` 모드에 다른 ID를 넣거나 `live` 모드에 테스트 ID를 넣으면 빌드가 차단됩니다. 사업자 등록만으로 광고가 자동 삽입되지는 않습니다. 앱 코드는 결과 하단의 위치를 정하고, 토스 통합 SDK가 실제 광고 소재와 광고 네트워크를 선택해 표시합니다.
+
 ## 3. 콘솔에서 QR로 토스앱 테스트
 
 1. 앱인토스 콘솔에서 해당 앱을 연 뒤, **앱 출시** 또는 **출시 관리** 화면으로 이동합니다.
@@ -79,6 +101,10 @@ QR 테스트 조건은 아래와 같습니다.
 - [ ] 접근성 근거, 출처, 미확인 정보가 구분되어 보인다.
 - [ ] 외부 지도 링크, 저장, 공유가 정상 작동한다.
 - [ ] 첫 진입에 강제 바텀시트·광고·권한 요청이 없다.
+- [ ] 검색 결과의 모든 핵심 정보와 저장·공유·제보 안내 뒤에 배너가 1개만 표시된다.
+- [ ] 광고 클릭 후 돌아왔을 때 검색 결과와 뒤로가기가 정상 작동한다.
+- [ ] 광고 미지원·No Fill·네트워크 실패 때 빈 광고 상자나 오류 문구가 남지 않는다.
+- [ ] QR 테스트 번들은 `ait-ad-test-banner-id`, 출시 번들은 콘솔 운영 광고 그룹 ID를 사용한다.
 - [ ] API CORS가 QR 테스트 도메인과 실제 서비스 도메인을 모두 허용한다.
 - [ ] 실제 데이터 API가 HTTPS이며 비밀 키가 번들에 들어 있지 않다.
 - [ ] 페이지 전환·스크롤·버튼 반응이 2초 이상 지연되지 않는다.
@@ -108,3 +134,5 @@ API 키는 GitHub·코드·대화에 저장하지 말고 비밀 저장소 또는
 - [미니앱 출시하기](https://developers-apps-in-toss.toss.im/guide/operation/deploy)
 - [미니앱 등록하기](https://developers-apps-in-toss.toss.im/guide/operation/console-workspace)
 - [비게임 출시 가이드](https://developers-apps-in-toss.toss.im/checklist/app-nongame)
+- [인앱 광고](https://developers-apps-in-toss.toss.im/ads/intro.html)
+- [WebView 배너 광고](https://developers-apps-in-toss.toss.im/bedrock/reference/framework/%EA%B4%91%EA%B3%A0/BannerAd.html)
