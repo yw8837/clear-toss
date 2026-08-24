@@ -35,7 +35,7 @@ if ((await shareButton.count()) !== 1 || (await shareButton.isDisabled())) {
   throw new Error("비로그인 공유 버튼이 유지되지 않았습니다.");
 }
 
-await page.locator(".place-list .text-link").first().click();
+await page.getByRole("button", { name: "지도 보기", exact: true }).click();
 const mapModal = page.getByRole("heading", { name: "지도를 계속 볼까요?" });
 try {
   await mapModal.waitFor({ state: "visible", timeout: 5000 });
