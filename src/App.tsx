@@ -45,6 +45,7 @@ import CoverageNotice from "./components/CoverageNotice";
 import DataInfo from "./components/DataInfo";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
+import ResultBannerAd from "./components/ResultBannerAd";
 import {
   DETAIL_OPTIONS,
   DETAIL_SUGGESTION,
@@ -1235,6 +1236,7 @@ export default function App() {
                 </button>
                 .
               </p>
+              <ResultBannerAd />
             </section>
           )}
         </>

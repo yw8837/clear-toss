@@ -28,7 +28,7 @@ if (existsSync(componentPath)) {
     "광고 컴포넌트가 SDK를 직접 import하면 안 됩니다.",
   );
   expect(
-    platform.includes("TossAds.attachBanner"),
+    /TossAds\??\.attachBanner/.test(platform),
     "플랫폼 어댑터가 attachBanner를 사용해야 합니다.",
   );
   expect(
