@@ -19,6 +19,17 @@ const localEnv = readEnvFile(resolve(".env.local"));
 const apiBaseUrl = (process.env.VITE_API_BASE_URL ?? localEnv.VITE_API_BASE_URL ?? "").trim();
 const demoValue = process.env.VITE_ALLOW_DEMO ?? localEnv.VITE_ALLOW_DEMO ?? "false";
 const demoAllowed = demoValue === "true";
+const testBannerId = "ait-ad-test-banner-id";
+const adMode = (
+  process.env.VITE_TOSS_BANNER_AD_MODE ??
+  localEnv.VITE_TOSS_BANNER_AD_MODE ??
+  "off"
+).trim();
+const bannerAdGroupId = (
+  process.env.VITE_TOSS_BANNER_AD_GROUP_ID ??
+  localEnv.VITE_TOSS_BANNER_AD_GROUP_ID ??
+  ""
+).trim();
 
 if (demoAllowed) {
   console.error("Release build blocked: VITE_ALLOW_DEMO must be false.");
@@ -43,18 +54,6 @@ if (["localhost", "127.0.0.1", "::1"].includes(parsed.hostname)) {
   process.exit(1);
 }
 
-const testBannerId = "ait-ad-test-banner-id";
-const adMode = (
-  process.env.VITE_TOSS_BANNER_AD_MODE ??
-  localEnv.VITE_TOSS_BANNER_AD_MODE ??
-  "off"
-).trim();
-const bannerAdGroupId = (
-  process.env.VITE_TOSS_BANNER_AD_GROUP_ID ??
-  localEnv.VITE_TOSS_BANNER_AD_GROUP_ID ??
-  ""
-).trim();
-
 if (!["off", "test", "live"].includes(adMode)) {
   console.error(
     "Release build blocked: VITE_TOSS_BANNER_AD_MODE must be off, test, or live.",
@@ -68,7 +67,9 @@ if (adMode === "off" && bannerAdGroupId) {
   process.exit(1);
 }
 if (adMode === "test" && bannerAdGroupId !== testBannerId) {
-  console.error(`Release build blocked: test mode must use ${testBannerId}.`);
+  console.error(
+    `Release build blocked: test mode must use ${testBannerId}.`,
+  );
   process.exit(1);
 }
 if (
@@ -82,5 +83,5 @@ if (
 }
 
 console.log(
-  `Release environment check: HTTPS API configured (${parsed.origin}); banner ads ${adMode}.`,
+  `Release environment check: HTTPS API configured (${parsed.origin}), banner ads ${adMode}.`,
 );
