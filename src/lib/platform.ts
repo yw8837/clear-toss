@@ -10,11 +10,101 @@ type AppsInTossModule = typeof import("@apps-in-toss/web-framework");
 
 let modulePromise: Promise<AppsInTossModule | null> | null = null;
 
+export type ResultBannerAdCallbacks = {
+  onRendered: () => void;
+  onFailed: () => void;
+};
+
+export type ResultBannerAdHandle = {
+  destroy: () => void;
+};
+
+let tossAdsInitialization: Promise<boolean> | null = null;
+
 async function loadSdk(): Promise<AppsInTossModule | null> {
   if (modulePromise === null) {
     modulePromise = import("@apps-in-toss/web-framework").catch(() => null);
   }
   return modulePromise;
+}
+
+async function initializeTossAds(sdk: AppsInTossModule): Promise<boolean> {
+  if (tossAdsInitialization !== null) return tossAdsInitialization;
+
+  tossAdsInitialization = new Promise<boolean>((resolve) => {
+    const initialize = sdk.TossAds?.initialize;
+    if (
+      typeof initialize !== "function" ||
+      (typeof initialize.isSupported === "function" &&
+        !initialize.isSupported())
+    ) {
+      resolve(false);
+      return;
+    }
+
+    let settled = false;
+    const timeout = window.setTimeout(() => finish(false), 5_000);
+    const finish = (result: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve(result);
+    };
+
+    try {
+      initialize({
+        callbacks: {
+          onInitialized: () => finish(true),
+          onInitializationFailed: () => finish(false),
+        },
+      });
+    } catch {
+      finish(false);
+    }
+  });
+
+  return tossAdsInitialization;
+}
+
+/** 검색 결과 하단에 앱인토스 리스트형 배너를 한 번 부착한다.
+ *
+ * 광고는 부가 기능이므로 미지원·초기화 실패·No Fill이 핵심 기능에 영향을 주지
+ * 않도록 null과 실패 콜백으로만 상태를 전달한다.
+ */
+export async function attachResultBannerAd(
+  target: HTMLElement,
+  adGroupId: string,
+  callbacks: ResultBannerAdCallbacks,
+): Promise<ResultBannerAdHandle | null> {
+  const sdk = await loadSdk();
+  if (!sdk || !adGroupId.trim()) return null;
+
+  const attachBanner = sdk.TossAds?.attachBanner;
+  if (
+    typeof attachBanner !== "function" ||
+    (typeof attachBanner.isSupported === "function" &&
+      !attachBanner.isSupported()) ||
+    !(await initializeTossAds(sdk))
+  ) {
+    callbacks.onFailed();
+    return null;
+  }
+
+  try {
+    return attachBanner(adGroupId, target, {
+      theme: "auto",
+      tone: "grey",
+      variant: "expanded",
+      callbacks: {
+        onAdRendered: callbacks.onRendered,
+        onAdFailedToRender: callbacks.onFailed,
+        onNoFill: callbacks.onFailed,
+      },
+    });
+  } catch {
+    callbacks.onFailed();
+    return null;
+  }
 }
 
 /** 토스 앱 안에서 실행 중인지 확인한다. 판단할 수 없으면 false다. */
