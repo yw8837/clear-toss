@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  attachAppBannerAd,
-  type AppBannerAdHandle,
-} from "../lib/platform";
+import { attachAppBannerAd, type AppBannerAdHandle } from "../lib/platform";
 
 const adMode = (import.meta.env.VITE_TOSS_BANNER_AD_MODE ?? "off").trim();
 const adGroupId =
@@ -12,14 +9,19 @@ const adGroupId =
 
 type Props = {
   suspended?: boolean;
+  onVisibilityChange?: (visible: boolean) => void;
 };
 
-export default function AppBannerAd({ suspended = false }: Props) {
+export default function AppBannerAd({
+  suspended = false,
+  onVisibilityChange,
+}: Props) {
   const targetRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
 
   useEffect(() => {
     setRendered(false);
+    onVisibilityChange?.(false);
     const target = targetRef.current;
     if (!target || !adGroupId || suspended) return;
 
@@ -28,10 +30,16 @@ export default function AppBannerAd({ suspended = false }: Props) {
 
     void attachAppBannerAd(target, adGroupId, {
       onRendered: () => {
-        if (!cancelled) setRendered(true);
+        if (!cancelled) {
+          setRendered(true);
+          onVisibilityChange?.(true);
+        }
       },
       onFailed: () => {
-        if (!cancelled) setRendered(false);
+        if (!cancelled) {
+          setRendered(false);
+          onVisibilityChange?.(false);
+        }
       },
     }).then((attached) => {
       if (cancelled) attached?.destroy();
@@ -42,7 +50,7 @@ export default function AppBannerAd({ suspended = false }: Props) {
       cancelled = true;
       handle?.destroy();
     };
-  }, [suspended]);
+  }, [onVisibilityChange, suspended]);
 
   if (!adGroupId) return null;
 

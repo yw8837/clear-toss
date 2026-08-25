@@ -13,7 +13,7 @@ const STEPS = [
     actions: [{ text: "알아보기" }, { text: "직접 고르기", optional: true }],
   },
   { name: "앱정보", actions: [{ text: "앱 정보" }] },
-  { name: "내정보", actions: [{ text: "내 정보와 앱 설정 보기" }] },
+  { name: "내정보", actions: [{ text: "내 정보" }] },
 ];
 
 async function collect(page) {
@@ -26,8 +26,9 @@ async function collect(page) {
       const rect = el.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return false;
       const style = getComputedStyle(el);
-      if (style.visibility === "hidden" || style.display === "none") return false;
-      // 화면에 고정된 하단 탭과 개발 도구는 본문 흐름과 무관하므로 제외한다.
+      if (style.visibility === "hidden" || style.display === "none")
+        return false;
+      // 화면에 고정된 메뉴·광고와 개발 도구는 본문 흐름과 무관하므로 제외한다.
       let node = el;
       while (node && node !== document.body) {
         const nodeStyle = getComputedStyle(node);
@@ -44,7 +45,8 @@ async function collect(page) {
       const rect = el.getBoundingClientRect();
       return {
         tag: el.tagName.toLowerCase(),
-        cls: el.className && typeof el.className === "string" ? el.className : "",
+        cls:
+          el.className && typeof el.className === "string" ? el.className : "",
         text: (el.textContent ?? "").trim().slice(0, 28),
         top: rect.top + window.scrollY,
         bottom: rect.bottom + window.scrollY,
@@ -73,14 +75,23 @@ async function collect(page) {
         const verticalOverlap =
           Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (verticalOverlap > 1) {
-          problems.push({ type: "overlap", a: a.text, b: b.text, value: Math.round(verticalOverlap) });
+          problems.push({
+            type: "overlap",
+            a: a.text,
+            b: b.text,
+            value: Math.round(verticalOverlap),
+          });
           continue;
         }
 
-        const gap =
-          a.bottom <= b.top ? b.top - a.bottom : a.top - b.bottom;
+        const gap = a.bottom <= b.top ? b.top - a.bottom : a.top - b.bottom;
         if (gap >= 0 && gap < minGap) {
-          problems.push({ type: "tight", a: a.text, b: b.text, value: Math.round(gap) });
+          problems.push({
+            type: "tight",
+            a: a.text,
+            b: b.text,
+            value: Math.round(gap),
+          });
         }
       }
     }

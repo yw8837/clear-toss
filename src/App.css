@@ -12,70 +12,73 @@
 }
 .cr-app {
   max-width: 560px;
-  min-height: 100dvh;
+  height: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   margin: 0 auto;
-  padding: 20px 18px calc(148px + env(safe-area-inset-bottom));
+  padding: 0 18px calc(32px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr);
+  overflow: hidden;
   color: var(--ink);
   background: linear-gradient(160deg, #f8fbfd 0%, #f2f6f8 66%, #eef4f1 100%);
 }
-.topbar {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.top-nav {
+  /* 토스 기본 헤더가 상태 표시줄 안전영역을 포함하며 WebView는 그 아래에서 시작한다. */
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  height: 64px;
+  margin: 0 -2px;
+  padding: 9px 2px 10px;
+  border-bottom: 1px solid rgba(218, 228, 234, 0.9);
+  background: rgba(248, 251, 253, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
-.wordmark {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.top-nav button {
   min-width: 0;
-  flex: 1 1 auto;
-  font-size: 17px;
-  letter-spacing: -0.6px;
-}
-.brand-mark {
-  width: 30px;
-  height: 30px;
-  flex: none;
-}
-.wordmark-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.15;
-}
-.wordmark-text strong,
-.wordmark-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wordmark-text strong {
-  font-size: 16px;
-  letter-spacing: -0.6px;
-}
-.wordmark-text small {
-  margin-top: 2px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: -0.1px;
+  min-height: 44px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
   color: var(--muted-strong);
-}
-.profile-shortcut {
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #fff;
-  color: var(--ink);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 750;
+  letter-spacing: -0.25px;
+  line-height: 1;
   white-space: nowrap;
+}
+.top-nav button.active {
+  border-color: #cfe9df;
+  background: var(--mint);
+  color: #176f60;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.top-nav button:active {
+  transform: translateY(1px);
+}
+.top-nav button:focus:not(:focus-visible) {
+  outline: none;
+}
+.app-page-content {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px 0 28px;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 .intro {
-  padding: 47px 4px 31px;
+  padding: 35px 4px 31px;
 }
 .kicker {
   margin: 0 0 12px;
@@ -621,7 +624,7 @@ textarea:focus {
   position: fixed;
   z-index: 3;
   left: 50%;
-  bottom: calc(100px + env(safe-area-inset-bottom));
+  bottom: 0;
   width: min(560px, 100%);
   height: 0;
   overflow: hidden;
@@ -640,55 +643,12 @@ textarea:focus {
   width: 100%;
   height: 100%;
 }
-body:has(.app-banner-ad.is-rendered) .cr-app {
-  padding-bottom: calc(252px + env(safe-area-inset-bottom));
+.cr-app.has-banner-ad {
+  padding-bottom: 96px;
 }
-.bottom-nav {
-  position: fixed;
-  z-index: 4;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: flex;
-  justify-content: space-around;
-  width: min(524px, calc(100% - 28px));
-  padding: 9px 8px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(225, 231, 236, 0.95);
-  border-radius: 19px;
-  box-shadow: 0 11px 32px rgba(27, 42, 54, 0.14);
-}
-.bottom-nav button {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  min-height: 44px;
-  color: var(--muted-strong);
-  font-size: 15px;
-  letter-spacing: -0.2px;
-  padding: 8px 9px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-.bottom-nav button {
-  font-weight: 750;
-}
-.bottom-nav button.active {
-  color: var(--ink);
-  font-weight: 800;
-}
-/* 입력 중에는 가상 키보드와 하단 탭이 내용을 가리지 않게 한다. */
-body:has(input:focus, textarea:focus) .bottom-nav {
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, 18px);
-}
-body:has(input:focus, textarea:focus) .app-banner-ad,
-body:has(.sheet-backdrop) .app-banner-ad {
+/* 입력 중에는 가상 키보드와 광고가 내용을 가리지 않게 한다. */
+.cr-app.is-input-focused .app-banner-ad,
+.cr-app.is-modal-open .app-banner-ad {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -784,8 +744,9 @@ body:has(.sheet-backdrop) .app-banner-ad {
   .row-fields {
     gap: 7px;
   }
-  .bottom-nav {
-    width: calc(100% - 20px);
+  .top-nav button {
+    padding-inline: 3px;
+    font-size: 12px;
   }
 }
 

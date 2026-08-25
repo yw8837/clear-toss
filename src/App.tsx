@@ -118,43 +118,11 @@ function TrustBadge({ state, count }: { state: Trust; count?: number }) {
   );
 }
 
-/** 브랜드 심볼: 상승하는 경로와 검증을 뜻하는 체크. */
-function BrandMark() {
-  return (
-    <svg
-      className="brand-mark"
-      viewBox="0 0 40 40"
-      role="img"
-      aria-label="클리어루트"
-    >
-      <defs>
-        <linearGradient id="cr-grad" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2DD4BF" />
-          <stop offset="100%" stopColor="#3B82F6" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M6 27.5C11 27.5 13.5 13.5 24.2 13.5"
-        fill="none"
-        stroke="url(#cr-grad)"
-        strokeWidth="4.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M22.2 17.6 25.1 21.3 32.7 11.7"
-        fill="none"
-        stroke="#2DD4BF"
-        strokeWidth="4.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export default function App() {
   const { openConfirm } = useDialog();
   const [tab, setTab] = useState<Tab>("home");
+  const [bannerVisible, setBannerVisible] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
@@ -167,7 +135,9 @@ export default function App() {
   const [response, setResponse] = useState<RecommendationResponse | null>(null);
   const [searchedQuery, setSearchedQuery] = useState("");
   const [saved, setSaved] = useState<SavedRoute[]>(initialSaved);
-  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuth);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(
+    initialAuth,
+  );
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
   const [connecting, setConnecting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -190,7 +160,12 @@ export default function App() {
   // 사용자가 입력한 검색어를 그대로 헤더에 쓴다(예: "해운대해수욕장" → "해운대 해수욕장").
   const displayPlace = spacePlaceName(searchedQuery) || searchedRegion;
   const rows = useMemo(
-    () => sortByDetails(trip?.추천_관광지 ?? [], details, searchedQuery || searchedRegion),
+    () =>
+      sortByDetails(
+        trip?.추천_관광지 ?? [],
+        details,
+        searchedQuery || searchedRegion,
+      ),
     [trip, details, searchedQuery, searchedRegion],
   );
   const places = rows.map((row) => row.place);
@@ -260,10 +235,14 @@ export default function App() {
       const found = await searchReportLocations(query);
       setPlaceResults(found);
       if (!found.length) {
-        setPlaceNotice("찾은 결과가 없어요. 적은 그대로 바로 알아볼 수도 있어요.");
+        setPlaceNotice(
+          "찾은 결과가 없어요. 적은 그대로 바로 알아볼 수도 있어요.",
+        );
       }
     } catch {
-      setPlaceNotice("지금은 장소를 찾지 못했어요. 적은 그대로 알아보기를 눌러 주세요.");
+      setPlaceNotice(
+        "지금은 장소를 찾지 못했어요. 적은 그대로 알아보기를 눌러 주세요.",
+      );
       setPlaceResults([]);
     } finally {
       setPlaceLoading(false);
@@ -328,8 +307,7 @@ export default function App() {
       },
       profile: {
         title: "토스 계정을 연결할까요?",
-        description:
-          "저장한 여행과 알림 설정을 이 계정에서 관리할 수 있어요.",
+        description: "저장한 여행과 알림 설정을 이 계정에서 관리할 수 있어요.",
       },
     }[reason];
     const confirmed = await openConfirm({
@@ -345,7 +323,9 @@ export default function App() {
     try {
       const status = await getAuthStatus();
       if (!status.loginEnabled) {
-        throw new Error("토스 계정 연결을 준비하고 있어요. 설정이 끝나면 사용할 수 있어요.");
+        throw new Error(
+          "토스 계정 연결을 준비하고 있어요. 설정이 끝나면 사용할 수 있어요.",
+        );
       }
       const login = await startTossLogin();
       const connected = await exchangeTossLogin(
@@ -364,7 +344,9 @@ export default function App() {
       try {
         const remote = await fetchSavedTrips(session.token);
         const remoteIds = new Set(remote.map((item) => item.id));
-        const legacy = loadSavedRoutes().filter((item) => !remoteIds.has(item.id));
+        const legacy = loadSavedRoutes().filter(
+          (item) => !remoteIds.has(item.id),
+        );
         let skipped = 0;
         for (const item of legacy.slice(0, Math.max(0, 20 - remote.length))) {
           try {
@@ -386,7 +368,9 @@ export default function App() {
             : "토스 계정에 연결했어요. 저장한 여행도 그대로 옮겼어요.",
         );
       } catch {
-        setMessage("토스 계정에 연결했어요. 저장 목록은 잠시 후 다시 불러올게요.");
+        setMessage(
+          "토스 계정에 연결했어요. 저장 목록은 잠시 후 다시 불러올게요.",
+        );
       }
       return session;
     } catch (cause) {
@@ -421,10 +405,10 @@ export default function App() {
         item,
         item.alerts ?? { weather: false, place: false, agreed: false },
       );
-      const next = [stored, ...saved.filter((row) => row.id !== stored.id)].slice(
-        0,
-        20,
-      );
+      const next = [
+        stored,
+        ...saved.filter((row) => row.id !== stored.id),
+      ].slice(0, 20);
       setSaved(next);
       saveSavedRoutes(next, true);
       setMessage("저장했어요. 내 정보에서 다시 볼 수 있어요.");
@@ -446,7 +430,9 @@ export default function App() {
       if (wantsAlerts) {
         const status = await getAuthStatus();
         if (!status.messagingEnabled || !alertAgreementTemplate) {
-          setMessage("여행은 저장했어요. 알림 기능은 콘솔 설정이 끝난 뒤 켤 수 있어요.");
+          setMessage(
+            "여행은 저장했어요. 알림 기능은 콘솔 설정이 끝난 뒤 켤 수 있어요.",
+          );
           return;
         }
         const agreement = await requestAlertAgreement(alertAgreementTemplate);
@@ -556,10 +542,7 @@ export default function App() {
     setMessage("이 기기에서 토스 계정 연결을 해제했어요.");
   }
 
-  async function changeSavedAlerts(
-    id: string,
-    kind: "weather" | "place",
-  ) {
+  async function changeSavedAlerts(id: string, kind: "weather" | "place") {
     if (!authSession) return;
     const target = saved.find((item) => item.id === id);
     if (!target) return;
@@ -574,7 +557,9 @@ export default function App() {
       if (next[kind] && !current.agreed) {
         const status = await getAuthStatus();
         if (!status.messagingEnabled || !alertAgreementTemplate) {
-          throw new Error("알림 기능은 앱인토스 콘솔 설정이 끝난 뒤 켤 수 있어요.");
+          throw new Error(
+            "알림 기능은 앱인토스 콘솔 설정이 끝난 뒤 켤 수 있어요.",
+          );
         }
         const agreement = await requestAlertAgreement(alertAgreementTemplate);
         if (agreement === "rejected") {
@@ -583,11 +568,7 @@ export default function App() {
         }
         next.agreed = true;
       }
-      const updated = await updateSavedTripAlerts(
-        authSession.token,
-        id,
-        next,
-      );
+      const updated = await updateSavedTripAlerts(authSession.token, id, next);
       const items = saved.map((item) => (item.id === id ? updated : item));
       setSaved(items);
       saveSavedRoutes(items, true);
@@ -732,547 +713,51 @@ export default function App() {
     };
   }, []);
 
+  function openTab(nextTab: Tab) {
+    setTab(nextTab);
+    document
+      .querySelector<HTMLElement>(".app-page-content")
+      ?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }
+
+  const appClassName = [
+    "cr-app",
+    bannerVisible && !reportOpen && !inputFocused ? "has-banner-ad" : "",
+    inputFocused ? "is-input-focused" : "",
+    reportOpen ? "is-modal-open" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <main className="cr-app">
-      <header className="topbar">
-        <div className="wordmark">
-          <BrandMark />
-          <span className="wordmark-text">
-            <strong>클리어루트</strong>
-            <small>장벽 없는 여행 도우미</small>
-          </span>
-        </div>
-        <button
-          type="button"
-          className="profile-shortcut"
-          onClick={() => setTab("profile")}
-          aria-label="내 정보와 앱 설정 보기"
-        >
-          내 정보
-        </button>
-      </header>
-
-      {tab === "home" && (
-        <>
-          <section className="intro">
-            <p className="kicker">장벽 없는 여행 도우미</p>
-            <h1>
-              내가 갈 여행지,
-              <br />
-              <em>얼마나 편한지</em> 미리 알아봐요.
-            </h1>
-            <p>
-              휠체어를 타거나 유모차를 끌거나, 어르신과 함께 다니는 분들을
-              위해 만들었어요.
-            </p>
-            <button type="button" className="main-cta" onClick={startCheck}>
-              가기 전에 알아보기 <span aria-hidden="true">→</span>
-            </button>
-          </section>
-
-          <section className="feature-grid" aria-label="확인할 수 있는 정보">
-            <article>
-              <h2>얼마나 편한지</h2>
-              <p>경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.</p>
-            </article>
-            <article>
-              <h2>어떻게 갈지</h2>
-              <p>그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.</p>
-            </article>
-            <article>
-              <h2>그날 날씨는</h2>
-              <p>비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.</p>
-            </article>
-            <article>
-              <h2>같이 채워요</h2>
-              <p>정보가 없거나 실제와 다르면 사진 찍어 보내주세요.</p>
-            </article>
-          </section>
-
-          <section className="principle-strip" aria-label="클리어루트 정보 안내">
-            <span aria-hidden="true">✓</span>
-            <p>
-              <b>확인된 정보만 먼저 보여드려요.</b>
-              <br />
-              모르는 정보는 모른다고 알려드려요.
-            </p>
-          </section>
-        </>
-      )}
-
-      {tab === "check" && savedView && trip && (
-        <section className="saved-view-bar">
-          <p>저장해 둔 정보를 보고 있어요.</p>
-          <button type="button" className="outline-button" onClick={startCheck}>
-            다른 곳 알아보기
-          </button>
-        </section>
-      )}
-
-      {tab === "check" && !(savedView && trip) && (
-        <>
-          <section className="search-panel" aria-labelledby="search-heading">
-            <h1 id="search-heading">어디 가시나요?</h1>
-            <form onSubmit={search}>
-              <label className="field" htmlFor="region-input">
-                가실 곳
-              </label>
-              <div className="location-search-row region-search-row">
-                <input
-                  id="region-input"
-                  ref={regionInputRef}
-                  value={request.region}
-                  onChange={(event) => {
-                    setRequest({ ...request, region: event.target.value });
-                    setPlaceResults([]);
-                    setPlaceNotice("");
-                  }}
-                  placeholder="예: 강릉, 해운대, 국립중앙박물관"
-                  maxLength={80}
-                />
-                <button
-                  type="button"
-                  className="location-search-button"
-                  onClick={() => void findPlace()}
-                  disabled={placeLoading}
-                >
-                  {placeLoading ? "찾는 중" : "찾기"}
-                </button>
-              </div>
-              <p className="field-help">
-                장소 이름을 적고 찾기를 누르면 정확한 곳을 고를 수 있어요.
-              </p>
-              {placeNotice && <p className="location-error">{placeNotice}</p>}
-              {placeResults.length > 0 && (
-                <ul className="location-results" aria-label="가실 곳 검색 결과">
-                  {placeResults.map((place) => (
-                    <li key={`${place.name}-${place.x}-${place.y}`}>
-                      <button type="button" onClick={() => choosePlace(place)}>
-                        <b>{place.name}</b>
-                        <span>{place.address}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="row-fields">
-                <label className="field">
-                  가시는 날
-                  <input
-                    type="date"
-                    min={todayString()}
-                    value={request.date ?? ""}
-                    onChange={(event) =>
-                      setRequest({ ...request, date: event.target.value })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  출발하는 곳 (선택)
-                  <input
-                    value={request.origin ?? ""}
-                    onChange={(event) =>
-                      setRequest({ ...request, origin: event.target.value })
-                    }
-                    placeholder="예: 서울역, 강남구"
-                    maxLength={120}
-                  />
-                </label>
-              </div>
-
-              <fieldset className="filter-block">
-                <legend>누구와 가시나요?</legend>
-                <div className="chip-row" role="radiogroup" aria-label="여행 조건">
-                  {NEEDS_OPTIONS.map((need) => (
-                    <button
-                      key={need}
-                      type="button"
-                      role="radio"
-                      aria-checked={request.needs === need}
-                      className={
-                        request.needs === need ? "chip chosen" : "chip"
-                      }
-                      onClick={() => chooseNeed(need)}
-                    >
-                      {NEED_LABEL[need]}
-                    </button>
-                  ))}
-                </div>
-                <p className="filter-hint">{needSummary[request.needs]}</p>
-              </fieldset>
-
-              <fieldset className="filter-block">
-                <legend className="filter-legend-row">
-                  <span>꼭 필요한 시설</span>
-                  <button
-                    type="button"
-                    className="text-link inline"
-                    onClick={() => setDetailOpen((open) => !open)}
-                    aria-expanded={detailOpen}
-                  >
-                    {detailOpen ? "접기" : "직접 고르기"}
-                  </button>
-                </legend>
-                {detailOpen ? (
-                  <>
-                    <div className="chip-row">
-                      {[...DETAIL_OPTIONS]
-                        .sort((a, b) => {
-                          const sa = DETAIL_SUGGESTION[request.needs].indexOf(a);
-                          const sb = DETAIL_SUGGESTION[request.needs].indexOf(b);
-                          const ra = sa === -1 ? Number.MAX_SAFE_INTEGER : sa;
-                          const rb = sb === -1 ? Number.MAX_SAFE_INTEGER : sb;
-                          if (ra !== rb) return ra - rb;
-                          return DETAIL_OPTIONS.indexOf(a) - DETAIL_OPTIONS.indexOf(b);
-                        })
-                        .map((option) => {
-                        const chosen = details.includes(option);
-                        const suggested =
-                          DETAIL_SUGGESTION[request.needs].includes(option);
-                        return (
-                          <button
-                            key={option}
-                            type="button"
-                            aria-pressed={chosen}
-                            className={[
-                              "chip",
-                              chosen ? "chosen" : "",
-                              suggested ? "suggested" : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            onClick={() => toggleDetail(option)}
-                          >
-                            {option}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="filter-hint">
-                      고른 시설 중 하나라도 있는 곳을 위쪽에 보여줘요. 다 맞는
-                      곳이 없어도 결과는 그대로 나와요. 필요한 시설을 모두 고를 수
-                      있어요.
-                    </p>
-                  </>
-                ) : (
-                  <p className="filter-hint">
-                    {details.length
-                      ? `${details.join(" · ")} 순으로 먼저 보여줘요.`
-                      : "고르지 않으면 조건에 맞는 곳을 가까운 순서로 보여줘요."}
-                  </p>
-                )}
-              </fieldset>
-
-              <button className="main-cta" disabled={loading}>
-                {loading ? "찾아보는 중" : "선택한 곳 정보 보기"}
-                <span aria-hidden="true">→</span>
-              </button>
-            </form>
-          </section>
-
-        </>
-      )}
-
-      {tab === "check" && (
-        <>
-          {loading && (
-            <section className="skeleton" aria-live="polite">
-              <p>정보를 찾고 있어요. 30초쯤 걸려요.</p>
-              <div className="skeleton-bar" />
-              <div className="skeleton-bar short" />
-            </section>
-          )}
-
-          {error && (
-            <p className="notice error" role="alert">
-              {error}
-            </p>
-          )}
-          {message && (
-            <p className="notice" role="status">
-              {message}
-            </p>
-          )}
-
-          {trip && !loading && (
-            <section className="results" aria-live="polite">
-              <div className="result-title">
-                <div>
-                  <p className="kicker">{needSummary[request.needs]}</p>
-                  <h2>{displayPlace}에서 확인된 정보</h2>
-                </div>
-              </div>
-
-              {details.length > 0 && places.length > 0 && (
-                <p className="detail-summary">
-                  {matchedCount > 0
-                    ? `고른 시설이 확인된 곳 ${matchedCount}곳을 위에 두었어요.`
-                    : "고른 시설이 확인된 곳은 아직 없어요. 비슷한 조건의 근처 관광지를 가까운 순서로 보여드려요."}
-                </p>
-              )}
-
-              {trip.여행일_날씨?.하늘 ? (
-                <div className="weather-line">
-                  <b>방문일 날씨</b>
-                  <span>
-                    {trip.여행일_날씨.하늘} · {trip.여행일_날씨.최저기온}~
-                    {trip.여행일_날씨.최고기온}℃ · 비{" "}
-                    {trip.여행일_날씨.강수확률}%
-                  </span>
-                </div>
-              ) : (
-                <div className="weather-line muted">
-                  <b>방문일 날씨</b>
-                  <span>아직 예보가 나오지 않았어요</span>
-                </div>
-              )}
-
-              {coverage === "not_found" && (
-                <CoverageNotice
-                  coverage={coverage}
-                  region={trip.지역}
-                  place={displayPlace}
-                  onReport={() => setReportOpen(true)}
-                  onRetry={() => regionInputRef.current?.focus()}
-                />
-              )}
-
-              {rows.length > 0 && (
-                <ol className="place-list">
-                  {rows.slice(0, 6).map(({ place, matched }, index) => {
-                    const trust = trustOf(
-                      place.안심포인트,
-                      place.검증항목수,
-                      place.목적지상태,
-                    );
-                    return (
-                      <li key={`${place.이름}-${index}`}>
-                        <span className="place-index">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <article>
-                          <h3>{place.이름}</h3>
-                          <TrustBadge
-                            state={trust}
-                            count={place.안심포인트?.length}
-                          />
-                          {details.length > 0 && (
-                            <p
-                              className={
-                                matched.length
-                                  ? "detail-match"
-                                  : "detail-match none"
-                              }
-                            >
-                              {matched.length
-                                ? `고른 시설 ${matched.length}/${details.length} 확인 · ${matched.join(", ")}`
-                                : `고른 시설 0/${details.length} · 방문 전 전화로 확인해 주세요`}
-                            </p>
-                          )}
-                          <div className="facts">
-                            {place.안심포인트?.length ? (
-                              place.안심포인트
-                                .slice(0, 3)
-                                .map((point) => <span key={point}>{point}</span>)
-                            ) : (
-                              <span className="fact-empty">
-                                확인된 시설 정보 없음
-                              </span>
-                            )}
-                          </div>
-                          <p className="travel-info">
-                            {place.허브_km !== undefined
-                              ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분`
-                              : "이동 정보 없음"}
-                          </p>
-                          {place.목적지상태 === "not_verified" && (
-                            <p className="destination-status warning">
-                              이 장소의 공공 접근성 정보는 아직 없어요. 방문 전
-                              전화로 확인해 주세요.
-                            </p>
-                          )}
-                          {place.목적지상태 === "needs_check" && (
-                            <p className="destination-status caution">
-                              이 장소는 찾았지만 선택한 조건에 맞는 시설 정보가
-                              충분하지 않아요.
-                            </p>
-                          )}
-                          <p className="source-info">
-                            출처 · {place.검증 ?? "공공데이터"}
-                          </p>
-                        </article>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-
-              {rows.length > 0 && (
-                <div className="stay-action-row place-map-row">
-                  <button
-                    type="button"
-                    className="stay-action-button"
-                    onClick={() => void openRegionMap(searchedQuery || trip.지역)}
-                  >
-                    지도 보기
-                  </button>
-                  <button
-                    type="button"
-                    className="stay-action-button"
-                    onClick={() => void openNearbyStaysMap(trip.지역)}
-                  >
-                    근처 숙소
-                  </button>
-                </div>
-              )}
-
-              {coverage !== "not_found" && (
-                <CoverageNotice
-                  coverage={coverage}
-                  region={trip.지역}
-                  place={displayPlace}
-                  onReport={() => setReportOpen(true)}
-                  onRetry={() => regionInputRef.current?.focus()}
-                />
-              )}
-
-              {trip.추천_숙박 !== undefined && (
-                <section className="nearby-stays" aria-labelledby="nearby-stays-title">
-                  <div className="section-heading-row">
-                    <h3 id="nearby-stays-title">가까운 숙소</h3>
-                    {trip.추천_숙박.length > 0 && <span>최대 3곳</span>}
-                  </div>
-                  <p className="nearby-stays-lead">
-                    {trip.추천_숙박.length > 0
-                      ? "접근성 정보가 확인된 숙소를 먼저 보여드려요. 표시가 없는 숙소는 예약 전에 시설을 확인해 주세요."
-                      : "확인된 숙소 정보가 아직 없어요. 지도에서 이 지역의 숙소를 직접 살펴볼 수 있어요."}
-                  </p>
-                  <div className="stay-list">
-                    {trip.추천_숙박.slice(0, 3).map((stay) => {
-                      const verified =
-                        stay.검증항목수 !== undefined && stay.검증항목수 > 0;
-                      return (
-                        <article className="stay-card" key={`${stay.이름}-${stay.주소 ?? ""}`}>
-                          <div>
-                            <h4>{stay.이름}</h4>
-                            <span className={verified ? "stay-status verified" : "stay-status"}>
-                              {verified ? "접근성 정보 확인" : "접근성 미확인"}
-                            </span>
-                          </div>
-                          <p>
-                            {stay.거리_m !== undefined
-                              ? stay.거리_m >= 1000
-                                ? `약 ${(stay.거리_m / 1000).toFixed(1)}km`
-                                : `약 ${stay.거리_m}m`
-                              : "거리 정보 없음"}
-                            {stay.주소 ? ` · ${stay.주소}` : ""}
-                          </p>
-                          {verified && stay.안심포인트?.length ? (
-                            <div className="facts compact">
-                              {stay.안심포인트.slice(0, 2).map((point) => (
-                                <span key={point}>{point}</span>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="stay-warning">
-                              경사로·엘리베이터·객실 정보를 숙소에 확인해 주세요.
-                            </p>
-                          )}
-                          {stay.좌표?.x && stay.좌표?.y && (
-                            <button
-                              type="button"
-                              className="text-link"
-                              onClick={() => void openPlaceMap(stay)}
-                            >
-                              {settings.mapProvider === "naver" ? "네이버지도" : "카카오맵"}에서 보기
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              {trip.장애인콜택시?.[0] && (
-                <aside className="support-card">
-                  <span>이 지역 이동지원</span>
-                  <b>{trip.장애인콜택시[0].센터}</b>
-                  <p>
-                    {trip.장애인콜택시[0].예약전화 ?? "신청 전화 정보 없음"}
-                  </p>
-                  <p className="support-hint">
-                    지역마다 신청 방법이 달라요. 미리 전화해 보세요.
-                  </p>
-                </aside>
-              )}
-
-              <div className="result-actions">
-                <button
-                  type="button"
-                  onClick={() => void saveRoute()}
-                  disabled={isSaved || saving || connecting}
-                >
-                  {isSaved
-                    ? "저장됨"
-                    : saving || connecting
-                      ? "연결하는 중"
-                      : "이 장소 저장"}
-                </button>
-                <button type="button" onClick={shareRoute}>
-                  공유
-                </button>
-              </div>
-
-              <p className="disclaimer">
-                시설은 바뀌기도 해요. 가시기 전에 전화 한 번 해보세요. 실제와
-                다르면{" "}
-                <button
-                  type="button"
-                  className="text-link inline"
-                  onClick={() => setReportOpen(true)}
-                >
-                  제보해 주세요
-                </button>
-                .
-              </p>
-            </section>
-          )}
-        </>
-      )}
-
-      {tab === "profile" && (
-        <DataInfo
-          need={request.needs}
-          origin={request.origin ?? ""}
-          saved={saved}
-          connected={authSession !== null}
-          connecting={connecting}
-          settings={settings}
-          onConnect={() => void connectTossAccount("profile")}
-          onDisconnect={() => void disconnectTossAccount()}
-          onChangeSettings={changeAppSettings}
-          onToggleSavedAlert={(id, kind) => void changeSavedAlerts(id, kind)}
-          onChooseNeed={chooseNeed}
-          onChangeOrigin={changeDefaultOrigin}
-          onOpenCheck={startCheck}
-          onSelectSaved={chooseSaved}
-          onDeleteSaved={removeSaved}
-        />
-      )}
-
-      {tab === "about" && (
-        <DataSources onReport={() => setReportOpen(true)} />
-      )}
-
-      <AppBannerAd suspended={reportOpen} />
-
-      <nav className="bottom-nav" aria-label="주요 메뉴">
+    <main
+      className={appClassName}
+      onFocusCapture={(event) => {
+        const target = event.target;
+        if (
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement
+        ) {
+          setInputFocused(true);
+        }
+      }}
+      onBlurCapture={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (
+          !(nextTarget instanceof HTMLInputElement) &&
+          !(nextTarget instanceof HTMLTextAreaElement)
+        ) {
+          setInputFocused(false);
+        }
+      }}
+    >
+      <nav className="top-nav" aria-label="주요 메뉴">
         {(
           [
             ["home", "홈"],
             ["check", "알아보기"],
             ["about", "앱 정보"],
+            ["profile", "내 정보"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1280,12 +765,577 @@ export default function App() {
             type="button"
             className={tab === id ? "active" : ""}
             aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
+            onClick={() => openTab(id)}
           >
             {label}
           </button>
         ))}
       </nav>
+
+      <div className="app-page-content">
+        {tab === "home" && (
+          <>
+            <section className="intro">
+              <p className="kicker">장벽 없는 여행 도우미</p>
+              <h1>
+                내가 갈 여행지,
+                <br />
+                <em>얼마나 편한지</em> 미리 알아봐요.
+              </h1>
+              <p>
+                휠체어를 타거나 유모차를 끌거나, 어르신과 함께 다니는 분들을
+                위해 만들었어요.
+              </p>
+              <button type="button" className="main-cta" onClick={startCheck}>
+                가기 전에 알아보기 <span aria-hidden="true">→</span>
+              </button>
+            </section>
+
+            <section className="feature-grid" aria-label="확인할 수 있는 정보">
+              <article>
+                <h2>얼마나 편한지</h2>
+                <p>경사로가 있는지, 엘리베이터는 어디인지 하나씩 알려줘요.</p>
+              </article>
+              <article>
+                <h2>어떻게 갈지</h2>
+                <p>그 동네 장애인콜택시 번호와 가까운 역을 알려줘요.</p>
+              </article>
+              <article>
+                <h2>그날 날씨는</h2>
+                <p>
+                  비 오는 날은 다니기 훨씬 힘들어요. 가는 날 날씨를 미리 봐요.
+                </p>
+              </article>
+              <article>
+                <h2>같이 채워요</h2>
+                <p>정보가 없거나 실제와 다르면 사진 찍어 보내주세요.</p>
+              </article>
+            </section>
+
+            <section
+              className="principle-strip"
+              aria-label="클리어루트 정보 안내"
+            >
+              <span aria-hidden="true">✓</span>
+              <p>
+                <b>확인된 정보만 먼저 보여드려요.</b>
+                <br />
+                모르는 정보는 모른다고 알려드려요.
+              </p>
+            </section>
+          </>
+        )}
+
+        {tab === "check" && savedView && trip && (
+          <section className="saved-view-bar">
+            <p>저장해 둔 정보를 보고 있어요.</p>
+            <button
+              type="button"
+              className="outline-button"
+              onClick={startCheck}
+            >
+              다른 곳 알아보기
+            </button>
+          </section>
+        )}
+
+        {tab === "check" && !(savedView && trip) && (
+          <>
+            <section className="search-panel" aria-labelledby="search-heading">
+              <h1 id="search-heading">어디 가시나요?</h1>
+              <form onSubmit={search}>
+                <label className="field" htmlFor="region-input">
+                  가실 곳
+                </label>
+                <div className="location-search-row region-search-row">
+                  <input
+                    id="region-input"
+                    ref={regionInputRef}
+                    value={request.region}
+                    onChange={(event) => {
+                      setRequest({ ...request, region: event.target.value });
+                      setPlaceResults([]);
+                      setPlaceNotice("");
+                    }}
+                    placeholder="예: 강릉, 해운대, 국립중앙박물관"
+                    maxLength={80}
+                  />
+                  <button
+                    type="button"
+                    className="location-search-button"
+                    onClick={() => void findPlace()}
+                    disabled={placeLoading}
+                  >
+                    {placeLoading ? "찾는 중" : "찾기"}
+                  </button>
+                </div>
+                <p className="field-help">
+                  장소 이름을 적고 찾기를 누르면 정확한 곳을 고를 수 있어요.
+                </p>
+                {placeNotice && <p className="location-error">{placeNotice}</p>}
+                {placeResults.length > 0 && (
+                  <ul
+                    className="location-results"
+                    aria-label="가실 곳 검색 결과"
+                  >
+                    {placeResults.map((place) => (
+                      <li key={`${place.name}-${place.x}-${place.y}`}>
+                        <button
+                          type="button"
+                          onClick={() => choosePlace(place)}
+                        >
+                          <b>{place.name}</b>
+                          <span>{place.address}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="row-fields">
+                  <label className="field">
+                    가시는 날
+                    <input
+                      type="date"
+                      min={todayString()}
+                      value={request.date ?? ""}
+                      onChange={(event) =>
+                        setRequest({ ...request, date: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    출발하는 곳 (선택)
+                    <input
+                      value={request.origin ?? ""}
+                      onChange={(event) =>
+                        setRequest({ ...request, origin: event.target.value })
+                      }
+                      placeholder="예: 서울역, 강남구"
+                      maxLength={120}
+                    />
+                  </label>
+                </div>
+
+                <fieldset className="filter-block">
+                  <legend>누구와 가시나요?</legend>
+                  <div
+                    className="chip-row"
+                    role="radiogroup"
+                    aria-label="여행 조건"
+                  >
+                    {NEEDS_OPTIONS.map((need) => (
+                      <button
+                        key={need}
+                        type="button"
+                        role="radio"
+                        aria-checked={request.needs === need}
+                        className={
+                          request.needs === need ? "chip chosen" : "chip"
+                        }
+                        onClick={() => chooseNeed(need)}
+                      >
+                        {NEED_LABEL[need]}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="filter-hint">{needSummary[request.needs]}</p>
+                </fieldset>
+
+                <fieldset className="filter-block">
+                  <legend className="filter-legend-row">
+                    <span>꼭 필요한 시설</span>
+                    <button
+                      type="button"
+                      className="text-link inline"
+                      onClick={() => setDetailOpen((open) => !open)}
+                      aria-expanded={detailOpen}
+                    >
+                      {detailOpen ? "접기" : "직접 고르기"}
+                    </button>
+                  </legend>
+                  {detailOpen ? (
+                    <>
+                      <div className="chip-row">
+                        {[...DETAIL_OPTIONS]
+                          .sort((a, b) => {
+                            const sa =
+                              DETAIL_SUGGESTION[request.needs].indexOf(a);
+                            const sb =
+                              DETAIL_SUGGESTION[request.needs].indexOf(b);
+                            const ra = sa === -1 ? Number.MAX_SAFE_INTEGER : sa;
+                            const rb = sb === -1 ? Number.MAX_SAFE_INTEGER : sb;
+                            if (ra !== rb) return ra - rb;
+                            return (
+                              DETAIL_OPTIONS.indexOf(a) -
+                              DETAIL_OPTIONS.indexOf(b)
+                            );
+                          })
+                          .map((option) => {
+                            const chosen = details.includes(option);
+                            const suggested =
+                              DETAIL_SUGGESTION[request.needs].includes(option);
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                aria-pressed={chosen}
+                                className={[
+                                  "chip",
+                                  chosen ? "chosen" : "",
+                                  suggested ? "suggested" : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" ")}
+                                onClick={() => toggleDetail(option)}
+                              >
+                                {option}
+                              </button>
+                            );
+                          })}
+                      </div>
+                      <p className="filter-hint">
+                        고른 시설 중 하나라도 있는 곳을 위쪽에 보여줘요. 다 맞는
+                        곳이 없어도 결과는 그대로 나와요. 필요한 시설을 모두
+                        고를 수 있어요.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="filter-hint">
+                      {details.length
+                        ? `${details.join(" · ")} 순으로 먼저 보여줘요.`
+                        : "고르지 않으면 조건에 맞는 곳을 가까운 순서로 보여줘요."}
+                    </p>
+                  )}
+                </fieldset>
+
+                <button className="main-cta" disabled={loading}>
+                  {loading ? "찾아보는 중" : "선택한 곳 정보 보기"}
+                  <span aria-hidden="true">→</span>
+                </button>
+              </form>
+            </section>
+          </>
+        )}
+
+        {tab === "check" && (
+          <>
+            {loading && (
+              <section className="skeleton" aria-live="polite">
+                <p>정보를 찾고 있어요. 30초쯤 걸려요.</p>
+                <div className="skeleton-bar" />
+                <div className="skeleton-bar short" />
+              </section>
+            )}
+
+            {error && (
+              <p className="notice error" role="alert">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p className="notice" role="status">
+                {message}
+              </p>
+            )}
+
+            {trip && !loading && (
+              <section className="results" aria-live="polite">
+                <div className="result-title">
+                  <div>
+                    <p className="kicker">{needSummary[request.needs]}</p>
+                    <h2>{displayPlace}에서 확인된 정보</h2>
+                  </div>
+                </div>
+
+                {details.length > 0 && places.length > 0 && (
+                  <p className="detail-summary">
+                    {matchedCount > 0
+                      ? `고른 시설이 확인된 곳 ${matchedCount}곳을 위에 두었어요.`
+                      : "고른 시설이 확인된 곳은 아직 없어요. 비슷한 조건의 근처 관광지를 가까운 순서로 보여드려요."}
+                  </p>
+                )}
+
+                {trip.여행일_날씨?.하늘 ? (
+                  <div className="weather-line">
+                    <b>방문일 날씨</b>
+                    <span>
+                      {trip.여행일_날씨.하늘} · {trip.여행일_날씨.최저기온}~
+                      {trip.여행일_날씨.최고기온}℃ · 비{" "}
+                      {trip.여행일_날씨.강수확률}%
+                    </span>
+                  </div>
+                ) : (
+                  <div className="weather-line muted">
+                    <b>방문일 날씨</b>
+                    <span>아직 예보가 나오지 않았어요</span>
+                  </div>
+                )}
+
+                {coverage === "not_found" && (
+                  <CoverageNotice
+                    coverage={coverage}
+                    region={trip.지역}
+                    place={displayPlace}
+                    onReport={() => setReportOpen(true)}
+                    onRetry={() => regionInputRef.current?.focus()}
+                  />
+                )}
+
+                {rows.length > 0 && (
+                  <ol className="place-list">
+                    {rows.slice(0, 6).map(({ place, matched }, index) => {
+                      const trust = trustOf(
+                        place.안심포인트,
+                        place.검증항목수,
+                        place.목적지상태,
+                      );
+                      return (
+                        <li key={`${place.이름}-${index}`}>
+                          <span className="place-index">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <article>
+                            <h3>{place.이름}</h3>
+                            <TrustBadge
+                              state={trust}
+                              count={place.안심포인트?.length}
+                            />
+                            {details.length > 0 && (
+                              <p
+                                className={
+                                  matched.length
+                                    ? "detail-match"
+                                    : "detail-match none"
+                                }
+                              >
+                                {matched.length
+                                  ? `고른 시설 ${matched.length}/${details.length} 확인 · ${matched.join(", ")}`
+                                  : `고른 시설 0/${details.length} · 방문 전 전화로 확인해 주세요`}
+                              </p>
+                            )}
+                            <div className="facts">
+                              {place.안심포인트?.length ? (
+                                place.안심포인트
+                                  .slice(0, 3)
+                                  .map((point) => (
+                                    <span key={point}>{point}</span>
+                                  ))
+                              ) : (
+                                <span className="fact-empty">
+                                  확인된 시설 정보 없음
+                                </span>
+                              )}
+                            </div>
+                            <p className="travel-info">
+                              {place.허브_km !== undefined
+                                ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분`
+                                : "이동 정보 없음"}
+                            </p>
+                            {place.목적지상태 === "not_verified" && (
+                              <p className="destination-status warning">
+                                이 장소의 공공 접근성 정보는 아직 없어요. 방문
+                                전 전화로 확인해 주세요.
+                              </p>
+                            )}
+                            {place.목적지상태 === "needs_check" && (
+                              <p className="destination-status caution">
+                                이 장소는 찾았지만 선택한 조건에 맞는 시설
+                                정보가 충분하지 않아요.
+                              </p>
+                            )}
+                            <p className="source-info">
+                              출처 · {place.검증 ?? "공공데이터"}
+                            </p>
+                          </article>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+
+                {rows.length > 0 && (
+                  <div className="stay-action-row place-map-row">
+                    <button
+                      type="button"
+                      className="stay-action-button"
+                      onClick={() =>
+                        void openRegionMap(searchedQuery || trip.지역)
+                      }
+                    >
+                      지도 보기
+                    </button>
+                    <button
+                      type="button"
+                      className="stay-action-button"
+                      onClick={() => void openNearbyStaysMap(trip.지역)}
+                    >
+                      근처 숙소
+                    </button>
+                  </div>
+                )}
+
+                {coverage !== "not_found" && (
+                  <CoverageNotice
+                    coverage={coverage}
+                    region={trip.지역}
+                    place={displayPlace}
+                    onReport={() => setReportOpen(true)}
+                    onRetry={() => regionInputRef.current?.focus()}
+                  />
+                )}
+
+                {trip.추천_숙박 !== undefined && (
+                  <section
+                    className="nearby-stays"
+                    aria-labelledby="nearby-stays-title"
+                  >
+                    <div className="section-heading-row">
+                      <h3 id="nearby-stays-title">가까운 숙소</h3>
+                      {trip.추천_숙박.length > 0 && <span>최대 3곳</span>}
+                    </div>
+                    <p className="nearby-stays-lead">
+                      {trip.추천_숙박.length > 0
+                        ? "접근성 정보가 확인된 숙소를 먼저 보여드려요. 표시가 없는 숙소는 예약 전에 시설을 확인해 주세요."
+                        : "확인된 숙소 정보가 아직 없어요. 지도에서 이 지역의 숙소를 직접 살펴볼 수 있어요."}
+                    </p>
+                    <div className="stay-list">
+                      {trip.추천_숙박.slice(0, 3).map((stay) => {
+                        const verified =
+                          stay.검증항목수 !== undefined && stay.검증항목수 > 0;
+                        return (
+                          <article
+                            className="stay-card"
+                            key={`${stay.이름}-${stay.주소 ?? ""}`}
+                          >
+                            <div>
+                              <h4>{stay.이름}</h4>
+                              <span
+                                className={
+                                  verified
+                                    ? "stay-status verified"
+                                    : "stay-status"
+                                }
+                              >
+                                {verified
+                                  ? "접근성 정보 확인"
+                                  : "접근성 미확인"}
+                              </span>
+                            </div>
+                            <p>
+                              {stay.거리_m !== undefined
+                                ? stay.거리_m >= 1000
+                                  ? `약 ${(stay.거리_m / 1000).toFixed(1)}km`
+                                  : `약 ${stay.거리_m}m`
+                                : "거리 정보 없음"}
+                              {stay.주소 ? ` · ${stay.주소}` : ""}
+                            </p>
+                            {verified && stay.안심포인트?.length ? (
+                              <div className="facts compact">
+                                {stay.안심포인트.slice(0, 2).map((point) => (
+                                  <span key={point}>{point}</span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="stay-warning">
+                                경사로·엘리베이터·객실 정보를 숙소에 확인해
+                                주세요.
+                              </p>
+                            )}
+                            {stay.좌표?.x && stay.좌표?.y && (
+                              <button
+                                type="button"
+                                className="text-link"
+                                onClick={() => void openPlaceMap(stay)}
+                              >
+                                {settings.mapProvider === "naver"
+                                  ? "네이버지도"
+                                  : "카카오맵"}
+                                에서 보기
+                              </button>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {trip.장애인콜택시?.[0] && (
+                  <aside className="support-card">
+                    <span>이 지역 이동지원</span>
+                    <b>{trip.장애인콜택시[0].센터}</b>
+                    <p>
+                      {trip.장애인콜택시[0].예약전화 ?? "신청 전화 정보 없음"}
+                    </p>
+                    <p className="support-hint">
+                      지역마다 신청 방법이 달라요. 미리 전화해 보세요.
+                    </p>
+                  </aside>
+                )}
+
+                <div className="result-actions">
+                  <button
+                    type="button"
+                    onClick={() => void saveRoute()}
+                    disabled={isSaved || saving || connecting}
+                  >
+                    {isSaved
+                      ? "저장됨"
+                      : saving || connecting
+                        ? "연결하는 중"
+                        : "이 장소 저장"}
+                  </button>
+                  <button type="button" onClick={shareRoute}>
+                    공유
+                  </button>
+                </div>
+
+                <p className="disclaimer">
+                  시설은 바뀌기도 해요. 가시기 전에 전화 한 번 해보세요. 실제와
+                  다르면{" "}
+                  <button
+                    type="button"
+                    className="text-link inline"
+                    onClick={() => setReportOpen(true)}
+                  >
+                    제보해 주세요
+                  </button>
+                  .
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
+        {tab === "profile" && (
+          <DataInfo
+            need={request.needs}
+            origin={request.origin ?? ""}
+            saved={saved}
+            connected={authSession !== null}
+            connecting={connecting}
+            settings={settings}
+            onConnect={() => void connectTossAccount("profile")}
+            onDisconnect={() => void disconnectTossAccount()}
+            onChangeSettings={changeAppSettings}
+            onToggleSavedAlert={(id, kind) => void changeSavedAlerts(id, kind)}
+            onChooseNeed={chooseNeed}
+            onChangeOrigin={changeDefaultOrigin}
+            onOpenCheck={startCheck}
+            onSelectSaved={chooseSaved}
+            onDeleteSaved={removeSaved}
+          />
+        )}
+
+        {tab === "about" && (
+          <DataSources onReport={() => setReportOpen(true)} />
+        )}
+      </div>
+
+      <AppBannerAd
+        suspended={reportOpen}
+        onVisibilityChange={setBannerVisible}
+      />
 
       {reportOpen && (
         <ReportSheet

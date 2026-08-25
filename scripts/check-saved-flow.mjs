@@ -57,7 +57,7 @@ page.on("dialog", (dialog) => {
 });
 
 await page.goto(BASE, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "내 정보와 앱 설정 보기" }).click();
+await page.getByRole("button", { name: "내 정보", exact: true }).click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/01_my_info.png`, fullPage: true });
 
@@ -76,7 +76,7 @@ console.log(
   `저장 열기: 검색 폼 노출=${hasSearchHeading} · 결과 노출=${hasResult}`,
 );
 
-await page.getByRole("button", { name: "내 정보와 앱 설정 보기" }).click();
+await page.getByRole("button", { name: "내 정보", exact: true }).click();
 await page.waitForTimeout(300);
 const before = await page.locator(".saved-item").count();
 await page.locator(".saved-delete").first().click();
@@ -97,9 +97,7 @@ const after = await page.locator(".saved-item").count();
 console.log(`삭제 확인: ${before}건 → ${after}건`);
 await page.screenshot({ path: `${OUT}/03_after_delete.png`, fullPage: true });
 
-await page
-  .getByRole("button", { name: "알아보기", exact: true })
-  .click();
+await page.getByRole("button", { name: "알아보기", exact: true }).click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/04_check.png`, fullPage: true });
 
