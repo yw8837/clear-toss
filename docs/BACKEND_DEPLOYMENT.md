@@ -47,6 +47,13 @@ SESSION_TTL_DAYS=90
 https://clearroute-api-production.up.railway.app/api/v1/auth/toss/unlink
 ```
 
+토스 로그인 서비스 약관과 개인정보 처리방침은 같은 운영 서버의 공개 URL을 사용합니다.
+
+```text
+https://clearroute-api-production.up.railway.app/terms
+https://clearroute-api-production.up.railway.app/privacy
+```
+
 콜백은 GET과 POST를 모두 지원합니다. 콘솔에서 Basic Auth 사용자명·비밀번호를 정한 뒤, 같은 인증 헤더 전체를 Railway에 저장합니다.
 
 ```powershell

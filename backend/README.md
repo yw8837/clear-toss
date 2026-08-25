@@ -25,6 +25,8 @@ uvicorn app.main:app --reload --port 8080
 | `GET·POST /api/v1/auth/toss/unlink` | 인증된 연결 해제·약관 철회·탈퇴 콜백 |
 | `GET·POST /api/v1/saved-trips` | 사용자별 저장 여행 조회·생성 |
 | `PATCH /api/v1/saved-trips/{id}/alerts` | 저장별 날씨·정보 알림 설정 |
+| `GET /terms` | 토스 로그인 등록용 공개 서비스 이용약관 |
+| `GET /privacy` | 공개 개인정보 처리방침 |
 | `POST /api/v1/reports` | 무장애 정보 제보 |
 
 ## 알림 예약 작업

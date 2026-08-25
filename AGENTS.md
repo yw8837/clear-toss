@@ -27,7 +27,7 @@
 | `backend/app/main.py`                | 독립 FastAPI REST API                | CORS·오류 처리·로그인·저장·연결 해제 콜백 경계를 관리합니다.        |
 | `backend/app/notification_worker.py` | Railway 예약 작업                    | 한 번 점검한 뒤 종료하며 API 서비스와 분리합니다.                   |
 | `backend/app/toss_partner.py`        | 토스 파트너 API 격리                 | mTLS 개인키·AccessToken을 서버 밖으로 내보내지 않습니다.            |
-| `backend/app/user_store.py`          | 세션·저장 여행 DB 계층               | 이름·전화번호 없이 앱별 `userKey`만 사용합니다.                     |
+| `backend/app/user_store.py`          | 세션·저장 여행 DB 계층               | 토스 필수 이름은 저장하지 않고 앱별 `userKey`만 사용합니다.         |
 | `backend/legacy/`                    | 기존 공공데이터 추천 엔진            | 원본 로직을 함부로 바꾸지 말고, 변경 시 테스트와 근거를 추가합니다. |
 | `apps-in-toss.config.ts`             | 앱인토스 전용 설정                   | 콘솔의 `appName`, 앱 표시명, 아이콘과 일치해야 합니다.              |
 | `docs/`                              | 인수·출시·수익화 문서                | 구현·정책 변경 시 함께 갱신합니다.                                  |
@@ -62,7 +62,7 @@ uvicorn app.main:app --reload --port 8080
 - CORS 운영값은 실제 프런트엔드 도메인만 허용합니다.
 - 장소별 **출처, 확인일, 확인된 항목, 미확인 항목**을 구분합니다. 정보 없음은 이용 가능으로 추정하지 않습니다.
 - 새 통합본의 저장 여행은 토스 로그인 `userKey`와 서버 DB에 연결합니다. 브라우저 저장소에는 표시용 캐시만 두고 세션 만료·기기 연결 해제 시 즉시 비웁니다.
-- 토스 이름·전화번호·이메일·CI는 요청하거나 저장하지 않습니다. mTLS 인증서와 스마트 발송 템플릿은 Railway 비밀변수로만 관리합니다.
+- 토스가 로그인 필수 항목으로 제공하는 이름은 복호화·이용·저장하지 않고 즉시 폐기합니다. 전화번호·이메일·CI는 요청하지 않으며, 앱별 `userKey`만 보관합니다. mTLS 인증서와 스마트 발송 템플릿은 Railway 비밀변수로만 관리합니다.
 
 ## 6. UI/UX 필수 원칙
 

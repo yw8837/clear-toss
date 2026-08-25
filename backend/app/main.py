@@ -19,7 +19,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import user_store
+from . import legal, user_store
 from .report_store import find_report, save_report
 from .reports import ReportError, build_report
 from .toss_partner import TossPartnerError, exchange_login, login_enabled, messaging_enabled
@@ -36,6 +36,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url='/openapi.json' if ENABLE_API_DOCS else None,
 )
+app.include_router(legal.router)
 origins = [item.strip() for item in os.getenv('CORS_ALLOW_ORIGINS', '').split(',') if item.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -106,6 +107,12 @@ async def add_security_headers(request: Request, call_next) -> Response:
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if request.url.path in {'/terms', '/privacy'}:
+        response.headers.setdefault(
+            'Content-Security-Policy',
+            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'",
+        )
     if request.url.path.startswith('/api/'):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
