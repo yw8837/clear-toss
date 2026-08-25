@@ -96,7 +96,7 @@ class AlertUpdateBody(BaseModel):
 
 
 class TossUnlinkBody(BaseModel):
-    userKey: int = Field(gt=0)
+    userKey: int = Field(ge=0)
     referrer: str = Field(pattern=r'^(UNLINK|WITHDRAWAL_TERMS|WITHDRAWAL_TOSS)$')
 
 
@@ -424,6 +424,9 @@ async def toss_unlink_callback_post(
     request: Request,
     body: TossUnlinkBody,
 ) -> dict[str, Any]:
+    if body.userKey == 0:
+        _verify_unlink_callback(request)
+        return {'data': {'unlinked': False}}
     return await _unlink_toss_user(request, body.userKey, body.referrer)
 
 

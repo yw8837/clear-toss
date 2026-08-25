@@ -24,7 +24,7 @@ SUPABASE_PORT=5432
 SUPABASE_USER=postgres.project_ref
 SUPABASE_DB=postgres
 SUPABASE_PW=Supabase_비밀번호
-CORS_ALLOW_ORIGINS=https://clearroute.web.tossmini.com,https://clearroute.private-web.tossmini.com
+CORS_ALLOW_ORIGINS=https://clearroute.web.tossmini.com,https://clearroute.private-web.tossmini.com,https://apps-in-toss.toss.im
 ENABLE_API_DOCS=false
 ```
 
@@ -54,7 +54,8 @@ https://clearroute-api-production.up.railway.app/terms
 https://clearroute-api-production.up.railway.app/privacy
 ```
 
-콜백은 GET과 POST를 모두 지원합니다. 콘솔에서 Basic Auth 사용자명·비밀번호를 정한 뒤, 같은 인증 헤더 전체를 Railway에 저장합니다.
+콜백은 GET과 POST를 모두 지원합니다. 콘솔에는 임의의 `사용자명:비밀번호` 원문을 입력하고, Railway에는 같은 값을 Base64로 인코딩한 `Basic <인코딩값>` 전체를 저장합니다.
+앱인토스 콘솔의 콜백 테스트는 브라우저에서 실행되므로 `https://apps-in-toss.toss.im`도 CORS 허용 목록에 유지합니다.
 
 ```powershell
 $plain = "clearroute:충분히_긴_랜덤_비밀번호"

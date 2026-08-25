@@ -107,6 +107,17 @@ def main_test() -> None:
     assert unlink.status_code == 200
     assert unlinked == [12345]
 
+    console_callback_test = client.post(
+        "/api/v1/auth/toss/unlink",
+        headers={
+            "Authorization": "Basic test-callback-secret",
+            "Origin": "https://apps-in-toss.toss.im",
+        },
+        json={"userKey": 0, "referrer": "UNLINK"},
+    )
+    assert console_callback_test.status_code == 200
+    assert unlinked == [12345]
+
     print("통과: 로그인·저장 경계와 인증된 연결 해제 콜백이 정상입니다.")
 
 
