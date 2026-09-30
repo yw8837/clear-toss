@@ -893,7 +893,7 @@ export default function App() {
                 )}
                 <div className="row-fields">
                   <label className="field">
-                    가시는 날
+                    가는 날짜
                     <input
                       type="date"
                       min={todayString()}
@@ -904,7 +904,7 @@ export default function App() {
                     />
                   </label>
                   <label className="field">
-                    출발하는 곳 (선택)
+                    출발 장소 (선택)
                     <input
                       value={request.origin ?? ""}
                       onChange={(event) =>

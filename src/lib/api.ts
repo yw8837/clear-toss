@@ -354,6 +354,9 @@ export async function recommendTrip(
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
     }
+    if (error instanceof TypeError) {
+      throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+    }
     throw error;
   } finally {
     window.clearTimeout(timeout);
@@ -379,7 +382,8 @@ export async function searchReportLocations(query: string): Promise<ReportLocati
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 9000);
+  // 미사용 시 정지되는 API 컨테이너의 재시작 시간도 기다린다.
+  const timeout = window.setTimeout(() => controller.abort(), 35000);
   try {
     const response = await fetch(
       `${apiBaseUrl}/api/v1/report-locations/search?${new URLSearchParams({ query: cleanQuery }).toString()}`,
@@ -405,6 +409,9 @@ export async function searchReportLocations(query: string): Promise<ReportLocati
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("지도 검색 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
     }
     throw error;
   } finally {

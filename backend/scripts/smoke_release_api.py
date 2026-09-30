@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date
 from typing import Any
 
 import requests
 
 BASE = os.getenv(
     "CLEARROUTE_API_BASE",
-    "https://clearroute-api-production.up.railway.app",
+    "https://clearroute-api.bsfire1237.workers.dev",
 ).rstrip("/")
 ORIGIN = "https://clearroute.web.tossmini.com"
 TIMEOUT = 35
+TRAVEL_DATE = date.today().strftime("%Y%m%d")
 
 
 def request(method: str, path: str, **kwargs: Any) -> requests.Response:
@@ -66,7 +68,7 @@ def main() -> None:
     trip = request(
         "GET",
         "/api/v1/trips/recommend",
-        params={"region": "부산", "needs": "휠체어", "date": "20260828"},
+        params={"region": "부산", "needs": "휠체어", "date": TRAVEL_DATE},
     )
     require(trip.status_code == 200, f"부산 추천={trip.status_code}")
     trip_data = trip.json()
@@ -76,7 +78,7 @@ def main() -> None:
     destination = request(
         "GET",
         "/api/v1/trips/recommend",
-        params={"region": "국립중앙박물관", "needs": "영유아", "date": "20260828"},
+        params={"region": "국립중앙박물관", "needs": "영유아", "date": TRAVEL_DATE},
     )
     require(destination.status_code == 200, f"목적지 추천={destination.status_code}")
     places = destination.json().get("data", {}).get("추천_관광지", [])

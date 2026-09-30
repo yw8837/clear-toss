@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "clearroute-api",
+  "account_id": "af385f37874c9f51f2c40c35c9a92986",
+  "main": "index.js",
+  "compatibility_date": "2026-09-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "containers": [
+    {
+      "class_name": "ClearRouteApi",
+      "image": "../backend/Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "CLEARROUTE_API", "class_name": "ClearRouteApi" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClearRouteApi"] }],
+  "vars": {
+    "CORS_ALLOW_ORIGINS": "https://clearroute.web.tossmini.com,https://clearroute.private-web.tossmini.com,https://apps-in-toss.toss.im",
+    "ENABLE_API_DOCS": "false",
+    "WARMUP_ON_START": "0",
+    "UPSTREAM_CONCURRENCY": "4",
+    "FORWARDED_ALLOW_IPS": "*"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": { "invocation_logs": false }
+  }
+}

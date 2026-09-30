@@ -4,7 +4,9 @@
 
 클리어루트는 휠체어를 타거나 유모차를 끌거나 어르신과 함께 이동하는 사람을 위한 앱인토스 미니앱입니다. 가려는 곳의 경사로·엘리베이터·장애인 화장실·주차구역, 지역 이동지원, 방문일 날씨를 함께 안내합니다. 정보가 확인되지 않은 항목은 임의로 채우지 않고 `정보 없음`으로 표시합니다.
 
-이 저장소는 특정 AI 도구에 종속되지 않습니다. GitHub, Railway, Supabase, 앱인토스 콘솔만 있으면 다른 개발자나 AI가 수정·검증·배포를 이어갈 수 있습니다.
+이 저장소는 특정 AI 도구에 종속되지 않습니다. GitHub, Cloudflare, Supabase, 앱인토스 콘솔에서 수정·검증·배포를 이어갈 수 있습니다.
+
+> **2026-09-30 장애 복구:** Railway 체험 만료로 중단된 API를 Cloudflare Workers + Containers로 이전했습니다. 현재 운영 주소와 인수 절차는 [Cloudflare 배포 안내](docs/CLOUDFLARE_DEPLOYMENT.md)를 우선합니다. 기존 출시 앱은 옛 주소를 포함하므로 새 `.ait` 등록·출시가 필요합니다. [업로드 파일·메모·검토 문구](docs/출시_안내_20260930.md)를 함께 확인하세요.
 
 ## 현재 상태
 
@@ -13,13 +15,13 @@
 | 기존 앱인토스 버전   | `20260821-8` 제출·운영 기준선                                                                                 |
 | 공식 체크리스트 보완 | 익명 식별키·직접 진입·TDS 모달·공유 링크·확대 제어 완료                                                       |
 | 통합 업데이트 코드   | 토스 로그인·저장·지도 3회 제한·알림·숙소·설정·UI 보정 완료                                                    |
-| 통합 업데이트 번들   | 운영 API 기준 생성 검증 완료, 콘솔 로그인·알림 설정 후 최종 재빌드 필요                                       |
-| 운영 API             | `https://clearroute-api-production.up.railway.app`                                                            |
+| 통합 업데이트 번들   | `releases/clearroute-cloudflare-20260930.ait` 생성 완료, 토스 콘솔 URL 변경·실기기 QR·등록/출시 필요          |
+| 운영 API             | `https://clearroute-api.bsfire1237.workers.dev` — 검색·추천 실서버 검증 통과                                    |
 | 데이터               | Supabase 우선 조회와 한국관광공사·기상청·카카오 등 외부 API 보완                                              |
 | 배너 광고            | 모든 일반 화면을 상단 메뉴·독립 스크롤 본문·하단 96px 광고 영역으로 분리, 콘솔 운영 광고 그룹 ID 주입 후 출시 |
 | 결제                 | 미적용                                                                                                        |
 
-> **업로드 주의:** 토스 로그인과 스마트 발송의 콘솔·Railway 설정이 끝나기 전에는 통합 `clearroute.ait`를 출시하지 않습니다. 새 버전에서는 저장하기와 세 번째 지도 보기가 토스 계정 연결을 사용합니다.
+> **출시 주의:** 새 번들은 서버 주소만 자동 전환할 수 없습니다. 새 파일을 등록하고 콘솔의 콜백·약관 URL 변경, 실기기 QR 확인 후 출시하세요. 저장하기와 세 번째 지도 보기는 토스 계정 연결을 사용합니다. 알림은 현재 비활성 상태를 유지합니다.
 
 ## 통합 업데이트 기능
 
@@ -35,7 +37,7 @@
 
 ## 기술 구성
 
-프런트엔드는 React 18, TypeScript, Vite, 앱인토스 WebView SDK 3.x로 구성합니다. 백엔드는 FastAPI와 PostgreSQL이며 같은 Docker 이미지로 Railway API 서비스와 종료형 예약 작업을 실행합니다. 예약 작업은 하루 두 번 저장 여행의 날씨·접근성 서명을 비교하고 승인된 스마트 발송 템플릿을 호출합니다.
+프런트엔드는 React 18, TypeScript, Vite, 앱인토스 WebView SDK 3.0.3으로 구성합니다. 빌드는 Node.js 24 이상과 `npm ci`를 사용합니다. FastAPI는 Cloudflare Container에서 실행하고 기존 Supabase PostgreSQL을 유지합니다. 알림 작업 코드는 보존하지만 현재 `messagingEnabled=false`이며 이번 이전에서 예약 발송을 새로 활성화하지 않았습니다.
 
 ## 폴더 구조
 
@@ -51,6 +53,7 @@
 | `backend/app/toss_partner.py`        | mTLS 토스 로그인·스마트 발송 클라이언트                   |
 | `backend/app/user_store.py`          | 사용자 세션·저장 여행 PostgreSQL 저장 계층                |
 | `backend/legacy/`                    | 추천 엔진, 공공 API, Supabase·카카오 조회                 |
+| `cloudflare/`                       | Worker 프록시·Container 배포 설정·환경변수 경계 테스트   |
 | `backend/scripts/`                   | 운영 점검과 백엔드 단위 테스트                            |
 | `scripts/`                           | 화면 간격·저장·통합 로그인·진입 경로·콘솔 오류 검증       |
 
@@ -76,6 +79,8 @@ uvicorn app.main:app --reload --port 8000
 ```bash
 npm run lint
 npm run typecheck
+node --test scripts/api-network.test.mjs
+node --test cloudflare/test/gateway.test.mjs
 python3 -m compileall -q backend/app backend/legacy backend/scripts
 python3 backend/scripts/test_auth_saved_api.py
 python3 backend/scripts/test_notification_worker.py
@@ -92,12 +97,12 @@ python3 backend/scripts/smoke_release_api.py
 
 ## 배포
 
-Railway API 서비스는 `backend/Dockerfile`의 기본 명령을 사용합니다. 알림 예약 서비스는 같은 이미지에서 `python -m app.notification_worker`를 한국시간 09:00·21:00에 실행합니다. 자세한 환경변수와 콜백 URL은 [백엔드·알림 배포 문서](docs/BACKEND_DEPLOYMENT.md)를 따릅니다.
+현재 API는 `cloudflare/wrangler.jsonc`와 `backend/Dockerfile`로 배포합니다. [Cloudflare 배포 안내](docs/CLOUDFLARE_DEPLOYMENT.md)에 환경변수, 콜백 URL, 검증·롤백 절차를 정리했습니다. [이전 Railway 문서](docs/BACKEND_DEPLOYMENT.md)는 과거 구성 참고용이며 현재 운영 배포 절차가 아닙니다.
 
 최종 앱 번들은 앱인토스에서 승인된 알림 동의문 코드와 콘솔에서 발급한 리스트형 배너 광고 그룹 ID를 넣어 생성합니다.
 
 ```bash
-VITE_API_BASE_URL=https://clearroute-api-production.up.railway.app \
+VITE_API_BASE_URL=https://clearroute-api.bsfire1237.workers.dev \
 VITE_TOSS_NOTIFICATION_TEMPLATE_CODE=approved_template_code \
 VITE_TOSS_BANNER_AD_MODE=live \
 VITE_TOSS_BANNER_AD_GROUP_ID=console_issued_banner_ad_group_id \
@@ -108,7 +113,7 @@ npm run build
 QR 테스트 번들은 운영 광고 ID 대신 공식 테스트 ID만 사용합니다.
 
 ```bash
-VITE_API_BASE_URL=https://clearroute-api-production.up.railway.app \
+VITE_API_BASE_URL=https://clearroute-api.bsfire1237.workers.dev \
 VITE_TOSS_BANNER_AD_MODE=test \
 VITE_TOSS_BANNER_AD_GROUP_ID=ait-ad-test-banner-id \
 VITE_ALLOW_DEMO=false \
@@ -119,7 +124,7 @@ npm run build
 
 ## 보안 원칙
 
-모든 인증값은 Railway 환경변수로만 관리하고 코드·문서·채팅에 기록하지 않습니다. 토스 mTLS 개인키와 파트너 AccessToken은 서버에만 둡니다. 과거 노출 이력이 있는 `DATA_KEY`, `KAKAO_KEY`, `SOOYU_KEY`, `SUPABASE_PW`는 재발급 후 교체해야 합니다. 계정 세션이 만료되거나 이 기기에서 연결을 해제하면 계정 저장 캐시를 즉시 비웁니다.
+모든 인증값은 Cloudflare Worker Secrets에서 서버 환경으로만 전달하고 코드·문서·채팅에 기록하지 않습니다. 토스 mTLS 개인키와 파트너 AccessToken은 서버에만 둡니다. 이번 장애 복구는 기존 운영 값을 이전했으며 인증서·키를 새로 발급하거나 삭제하지 않았습니다. 계정 세션이 만료되거나 이 기기에서 연결을 해제하면 계정 저장 캐시를 즉시 비웁니다.
 
 ## 운영 원칙
 
@@ -129,6 +134,8 @@ npm run build
 
 | 문서                                                                            | 내용                                                 |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [현재 Cloudflare 배포](docs/CLOUDFLARE_DEPLOYMENT.md)                            | 운영 서버·비밀변수·배포·검증·롤백·후속 콘솔 작업    |
+| [2026-09-30 출시 안내](docs/출시_안내_20260930.md)                              | 새 AIT 파일·버전 메모·검토 요청 문구                 |
 | [다음 통합 업데이트 체크리스트](docs/다음_업데이트_보안_사업자_체크리스트.md)   | 기존 보완 포함, 보안·로그인·알림·최종 번들 출시 순서 |
 | [백엔드·알림 Railway 배포](docs/BACKEND_DEPLOYMENT.md)                          | API·mTLS·연결 해제 콜백·스마트 발송·예약 작업 설정   |
 | [통합 업데이트 구현 설계](docs/통합업데이트_구현설계_20260823.md)               | 데이터 모델·API·Railway 작업 구조                    |

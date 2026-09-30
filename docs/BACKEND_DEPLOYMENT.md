@@ -1,5 +1,7 @@
 # 클리어루트 백엔드·알림 작업 Railway 배포
 
+> **과거 구성 문서입니다.** 2026-09-30 Railway 체험 만료 후 API를 Cloudflare로 이전했습니다. 현재 주소·배포·비밀변수·콜백은 [Cloudflare 배포 안내](CLOUDFLARE_DEPLOYMENT.md)를 따릅니다. 아래 Railway 예약 발송 설명은 현재 가동을 의미하지 않습니다.
+
 클리어루트는 `backend/`의 한 Docker 이미지로 **HTTPS API 서비스**와 **하루 두 번 실행되는 알림 점검 서비스**를 운영합니다. 두 서비스는 같은 GitHub 저장소와 Supabase를 사용하지만 실행 명령을 분리합니다. 알림 작업이 실패해도 검색 API는 영향을 받지 않습니다.
 
 ## 1. API 서비스

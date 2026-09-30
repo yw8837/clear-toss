@@ -2,6 +2,8 @@
 
 > **AI·개발자용 시작 문서입니다.** 이 폴더를 열었다면, 코드를 바꾸기 전에 이 문서와 `README.md`, `docs/RELEASE_CHECKLIST.md`를 순서대로 읽으세요.
 
+> **2026-09-30 운영 변경 (이 문서의 과거 Railway 설명보다 우선):** 실제 체크아웃은 `D:\Toss\클리어루트`, 운영 API는 `https://clearroute-api.bsfire1237.workers.dev`입니다. 배포는 `cloudflare/wrangler.jsonc` + `backend/Dockerfile`, 인증값은 Worker Secrets, DB는 기존 Supabase를 유지합니다. Node.js 24 이상에서 `npm ci`를 사용하세요. 새 인수 절차는 `docs/CLOUDFLARE_DEPLOYMENT.md`, 업로드 문구는 `docs/출시_안내_20260930.md`입니다. Railway는 체험 만료로 중단됐으며 이전 AIT는 자동으로 새 서버를 사용하지 않습니다. 별도의 `clear_R`·`safe_R` 및 Cloudflare 생일비디오 리소스를 건드리지 마세요. 알림 예약 작업은 이번 이전에서 활성화하지 않았습니다.
+
 ## 1. 제품과 목표
 
 클리어루트는 휠체어 이용자, 영유아·유모차 동반 가족, 임산부, 고령자가 **실제로 이동 가능한 여행 장소와 동선**을 찾도록 돕는 앱인토스 비게임 미니앱입니다.

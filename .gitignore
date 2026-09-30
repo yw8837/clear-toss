@@ -13,3 +13,6 @@ backend/**/*.pyc
 shots/
 shots_store/
 *.log
+.wrangler/
+.dev.vars
+.dev.vars.*
