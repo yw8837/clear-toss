@@ -58,7 +58,6 @@ export default function DataInfo({
 }: Props) {
   return (
     <section className="data-page profile-page">
-      <p className="kicker">MY SETTINGS</p>
       <h1>내 정보</h1>
       <p className="data-lead">
         기본 여행 조건과 출발 지역을 설정해요. 이름·연락처·현재 위치는 받지

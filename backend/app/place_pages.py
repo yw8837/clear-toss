@@ -58,7 +58,7 @@ ACCESS_EN = {
     "helpdog": "Assistance dogs", "braileblock": "Tactile paving", "guidehuman": "Staff assistance",
     "audioguide": "Audio guide", "bigprint": "Large print", "braile": "Braille materials", "stroller": "Stroller rental",
     "lactationroom": "Nursing room", "babysparechair": "High chair", "signguide": "Sign language guide",
-    "videoguide": "Video guide", "route": "Public transport route", "promotion": "Accessible leaflets",
+    "videoguide": "Video guide", "route": "Path to the entrance", "promotion": "Accessible leaflets",
     "infantsfamilyetc": "Facilities for young children", "handicapetc": "Other accessibility notes",
     "auditorium": "Wheelchair seating", "room": "Accessible room", "ticketoffice": "Ticket office",
     "blindhandicapetc": "Notes for blind visitors", "hearinghandicapetc": "Notes for deaf visitors",

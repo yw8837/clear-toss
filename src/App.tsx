@@ -59,6 +59,7 @@ import {
   type AppSettings,
 } from "./lib/storage";
 import CoverageNotice from "./components/CoverageNotice";
+import WebHome from "./components/WebHome";
 import DataInfo from "./components/DataInfo";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
@@ -99,6 +100,9 @@ const alertAgreementTemplate = (
   import.meta.env.VITE_TOSS_NOTIFICATION_TEMPLATE_CODE ?? ""
 ).trim();
 
+const NEED_ORDER: readonly Need[] = hasTossAccount
+  ? NEEDS_OPTIONS
+  : ["휠체어", "고령", "영유아", "임산부"];
 const needSummary: Record<Need, string> = {
   영유아: "유모차와 함께 가요",
   임산부: "임신 중이에요",
@@ -157,7 +161,9 @@ export default function App() {
   const [checkPlace, setCheckPlace] = useState<Place | null>(null);
   const [checkedByFacility, setCheckedByFacility] = useState(false);
   const [fit, setFit] = useState<FitProfile>(initialFit);
-  const [fitOpen, setFitOpen] = useState(false);
+  const [fitOpen, setFitOpen] = useState(
+    !hasTossAccount && initial.need === "휠체어" && !hasFitProfile(initialFit),
+  );
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
     region: initial.region,
@@ -767,6 +773,12 @@ export default function App() {
 
   useEffect(() => countUsage("visit"), []);
 
+  // 웹은 조건을 적는 칸이 길어서, 결과가 나오면 그 자리로 내려 준다.
+  useEffect(() => {
+    if (!hasTossAccount && response && !loading)
+      document.getElementById("trip-results")?.scrollIntoView();
+  }, [response, loading]);
+
   // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
   useEffect(() => {
     if (hasTossAccount) return;
@@ -829,8 +841,8 @@ export default function App() {
         {(
           [
             ["home", "홈"],
-            ["check", "알아보기"],
-            ["about", "앱 정보"],
+            ["check", hasTossAccount ? "알아보기" : "찾기"],
+            ["about", hasTossAccount ? "앱 정보" : "자료 출처"],
             ["profile", "내 정보"],
           ] as const
         ).map(([id, label]) => (
@@ -847,17 +859,14 @@ export default function App() {
       </nav>
 
       <div className="app-page-content">
-        {tab === "home" && (
+        {tab === "home" && !hasTossAccount && (
+          <WebHome onFind={startCheck} onReport={() => setReportOpen(true)} />
+        )}
+
+        {tab === "home" && hasTossAccount && (
           <>
             <section className="intro">
-              <p className="kicker">
-                {hasTossAccount ? "장벽 없는 여행 도우미" : APP_NAME}
-              </p>
-              {!hasTossAccount && (
-                <a className="web-lang" href="/en/region" lang="en">
-                  English
-                </a>
-              )}
+              <p className="kicker">장벽 없는 여행 도우미</p>
               <h1>
                 내가 갈 여행지,
                 <br />
@@ -1004,7 +1013,7 @@ export default function App() {
                     role="radiogroup"
                     aria-label="여행 조건"
                   >
-                    {NEEDS_OPTIONS.map((need) => (
+                    {NEED_ORDER.map((need) => (
                       <button
                         key={need}
                         type="button"
@@ -1147,7 +1156,7 @@ export default function App() {
             )}
 
             {trip && !loading && (
-              <section className="results" aria-live="polite">
+              <section id="trip-results" className="results" aria-live="polite">
                 <div className="result-title">
                   <div>
                     <p className="kicker">{needSummary[request.needs]}</p>

@@ -35,7 +35,6 @@ interface Props {
 export default function DataSources({ onReport }: Props) {
   return (
     <section className="data-page sources-page">
-      <p className="kicker">DATA &amp; POLICY</p>
       <h1>데이터 출처와 운영 원칙</h1>
       <p className="data-lead">
         공공기관이 공개한 자료와 직접 잰 값으로 정보를 보여줘요. 확인 안 된 건
@@ -78,8 +77,9 @@ export default function DataSources({ onReport }: Props) {
           </>
         )}
         <br />
-        {APP_NAME} · 장벽 없는 여행 도우미 ·{" "}
-        {hasTossAccount ? "AbleLabs" : "열매스튜디오"}
+        {hasTossAccount
+          ? `${APP_NAME} · 장벽 없는 여행 도우미 · AbleLabs`
+          : `${APP_NAME}은 열매스튜디오가 운영해요.`}
       </p>
     </section>
   );

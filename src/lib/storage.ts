@@ -6,6 +6,7 @@ import {
   type SavedRoute,
   type TripRequest,
 } from "../types";
+import { hasTossAccount } from "./platform";
 import { EMPTY_FIT, FIT_RANGE, type FitProfile } from "./fit";
 const PROFILE_KEY = "clearroute.profile.v1";
 const SAVED_KEY = "clearroute.saved-routes.v1";
@@ -17,7 +18,8 @@ export interface LocalProfile {
   details: DetailOption[];
 }
 const DEFAULT_PROFILE: LocalProfile = {
-  need: "영유아",
+  // 웹은 휠체어 이용자가 첫 대상이다.
+  need: hasTossAccount ? "영유아" : "휠체어",
   region: "",
   origin: "",
   details: [],

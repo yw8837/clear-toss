@@ -26,7 +26,7 @@ function webHtml(): Plugin {
     <link rel="alternate" hreflang="en" href="/en/region" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="스텝프리 트립 · 턱과 계단을 미리 확인하는 여행" />
-    <meta property="og:description" content="내가 갈 여행지, 얼마나 편한지 미리 알아봐요." />
+    <meta property="og:description" content="여행지 입구의 턱 높이와 문 폭을 보고, 내 휠체어가 들어갈 수 있는지 비교해요." />
   </head>`,
           );
       },

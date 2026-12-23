@@ -56,7 +56,7 @@ ACCESS_LABEL = {
     "audioguide":"음성안내", "bigprint":"큰 글씨", "braile":"점자자료",
     "stroller":"유아차 대여", "lactationroom":"수유실", "babysparechair":"유아용 의자",
     "signguide":"수어안내", "videoguide":"영상안내",
-    "route":"대중교통 경로", "promotion":"장애인 안내물",
+    "route":"입구까지 가는 길", "promotion":"장애인 안내물",
     "infantsfamilyetc":"유아 휴게실", "handicapetc":"장애인 편의(기타)",
     "auditorium":"장애인 관람석", "room":"장애인 객실",
     "ticketoffice":"매표소 편의", "blindhandicapetc":"시각장애 안내", "hearinghandicapetc":"청각장애 안내",

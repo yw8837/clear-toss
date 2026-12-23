@@ -105,7 +105,6 @@ export default function ReportSheet({ defaultNeed, onClose }: Props) {
     <Sheet labelledBy="report-heading" closeLabel="제보 닫기" onClose={onClose}>
       {receipt ? (
         <div className="report-done">
-          <p className="kicker">REPORT RECEIVED</p>
           <h2 id="report-heading">제보를 받았어요</h2>
           <p>
             보내주신 정보는 저희가 확인한 뒤 반영해요. 보통 3일에서 7일 걸려요.
@@ -124,7 +123,6 @@ export default function ReportSheet({ defaultNeed, onClose }: Props) {
         </div>
       ) : (
         <form onSubmit={send}>
-          <p className="kicker">REPORT</p>
           <h2 id="report-heading">
             직접 보신 걸
             <br />
