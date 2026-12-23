@@ -21,6 +21,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from psycopg2.extras import RealDictCursor
 
+from . import rewards
 from .field_store import approved_checks, merge_checks
 from .measurements import STANDARD
 from .report_store import _db_conn
@@ -31,7 +32,10 @@ WEB_BASE_URL = os.getenv("WEB_BASE_URL", "https://clearroute-web.bsfire1237.work
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+# 시설 홈페이지에 붙이는 안내만 다른 사이트 안에서 열리게 한다.
+EMBED_POLICY = CONTENT_SECURITY_POLICY.replace("frame-ancestors 'none'", "frame-ancestors *")
 INDEX_TTL_SECONDS = 3600
+LIST_LIMIT = 300  # 한 번에 비교할 장소 수. 넘으면 전체 수를 함께 알려 숨기지 않는다.
 SITEMAP_LIMIT = 50_000  # 사이트맵 파일 하나에 담을 수 있는 주소 수
 WHOLE = "전체"  # 시군구가 없는 세종에 쓴다.
 CATEGORY_ORDER = ("숙박", "관광지", "문화시설", "음식점", "레포츠", "쇼핑")
@@ -41,6 +45,12 @@ WHO = {"surveyor": "조사원", "visitor": "방문자", "facility": "시설"}
 
 STATE_LABEL_EN = {"available": "✓ Listed as available", "limited": "△ Partly available or with difficulty",
                   "unavailable": "✕ Listed as difficult or not available", "unknown": "? Not clear from the listing"}
+WHO_KO = {"surveyor": "조사원이", "visitor": "방문자가", "facility": "시설이"}
+# 조사원이 잰 값은 '조사원'이라는 말로 충분하므로 방문자 값에만 붙인다.
+LEVEL = {"confirmed": ". 두 사람 이상의 값이 맞아요", "single": ". 한 사람만 확인했어요",
+         "conflict": ". 사람마다 값이 달라 다시 확인하고 있어요"}
+LEVEL_EN = {"confirmed": ". Two or more people measured the same", "single": ". Measured by one person so far",
+            "conflict": ". People measured different values, so we are checking again"}
 WHO_EN = {"surveyor": "a trained surveyor", "visitor": "a visitor", "facility": "the venue"}
 ACCESS_EN = {
     "wheelchair": "Wheelchair rental", "exit": "Main entrance", "publictransport": "Getting there by public transport",
@@ -62,6 +72,12 @@ SIDO_EN = {
     "전라남도": "Jeonnam", "경상북도": "Gyeongbuk", "경상남도": "Gyeongnam", "제주특별자치도": "Jeju",
 }
 SIDO_BY_SLUG = {name.lower(): sido for sido, name in SIDO_EN.items()}
+
+def _level(entry: dict[str, Any], lang: str = "ko") -> str:
+    if entry["확인자"] != "visitor" or entry["오래됨"]:
+        return ""
+    return (LEVEL_EN if lang == "en" else LEVEL).get(entry.get("확인정도", ""), "")
+
 
 _index_lock = threading.Lock()
 _index: tuple[float, list[dict[str, Any]]] | None = None
@@ -115,7 +131,7 @@ def place_index() -> list[dict[str, Any]]:
 
 FOOTER_KO = (
     "<p>공공데이터 출처: 한국관광공사 무장애 여행정보. 현장은 달라질 수 있으니 가기 전에 전화로 확인해 주세요.</p>"
-    '<nav aria-label="바로가기"><a href="/region">지역별로 보기</a><a href="/terms">이용약관</a>'
+    '<nav aria-label="바로가기"><a href="/region">지역별로 보기</a><a href="/report">재서 제보하기</a><a href="/terms">이용약관</a>'
     '<a href="/privacy">개인정보 처리방침</a></nav>'
 )
 FOOTER_EN = (
@@ -163,6 +179,7 @@ a {{ color: #1b64da; }}
 header a, nav a, .list a {{ display: inline-flex; align-items: center; min-height: 44px; }}
 nav a {{ margin-right: 16px; }}
 .sub {{ color: #4e5968; font-size: 16px; }}
+textarea {{ width: 100%; padding: 12px; border: 1px solid #b0b8c1; border-radius: 12px; font: 16px/1.5 monospace; }}
 .go {{ display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 20px 0; padding: 12px 16px; border-radius: 14px; background: #1b64da; color: #fff; font-weight: 700; text-align: center; text-decoration: none; }}
 a:focus-visible {{ outline: 3px solid #191f28; outline-offset: 3px; }}
 dl {{ margin: 0; }}
@@ -226,7 +243,7 @@ def _measured(place: dict[str, Any]) -> tuple[str, set[str]]:
             continue
         value = entry["값"]
         text = ("있어요" if value else "없어요") if item["type"] == "yesno" else f"{_number(value)}{item['unit']}"
-        when = f"{WHO.get(entry['확인자'], '방문자')}가 {entry['확인일']}에 확인"
+        when = f"{entry['확인일']}에 {WHO_KO.get(entry['확인자'], '방문자가')} 확인{_level(entry)}"
         if entry["오래됨"]:
             when += ". 1년이 지나 다시 확인이 필요해요"
         lines.append(f'<div><dt>{escape(item["label"])}</dt><dd>{escape(text)}<br /><span class="sub">{escape(when)}</span></dd></div>')
@@ -267,6 +284,7 @@ def render_place(row: dict[str, Any], checks: list[dict[str, Any]]) -> HTMLRespo
     if region:
         body.append(f'<nav aria-label="같은 지역"><a href="{region_path(region)}">'
                     f"{escape(_region_name(region))}의 다른 곳 보기</a></nav>")
+    body.append(f'<nav aria-label="시설 운영자"><a href="{path}/manage">이 시설을 운영하세요? 정보 관리하기</a></nav>')
     summary = "직접 잰 문 폭과 턱 높이" if known else ", ".join(i["이름"] for i in items[:4])
     description = f"{name} 방문 전에 확인하세요. {summary or '접근성'} 정보와 아직 모르는 것을 함께 보여드려요."
     return _page(f"{name} 휠체어 이용 정보", description, path, "".join(body), index=bool(items or known),
@@ -370,7 +388,7 @@ def render_place_en(row: dict[str, Any], checks: list[dict[str, Any]]) -> HTMLRe
             text = f"{_number(value)} {item['unit']}"
             if item["unit"] == "cm":
                 text += f" ({value / 2.54:.1f} in)"
-        when = f"Checked by {WHO_EN.get(entry['확인자'], 'a visitor')} on {entry['확인일']}"
+        when = f"Checked by {WHO_EN.get(entry['확인자'], 'a visitor')} on {entry['확인일']}{_level(entry, 'en')}"
         if entry["오래됨"]:
             when += ". More than a year old, so please check again"
         measured.append(f'<div><dt>{escape(item["labelEn"])}</dt><dd>{escape(text)}<br /><span class="sub">{when}</span></dd></div>')
@@ -417,6 +435,221 @@ def place_page_en(content_id: str) -> HTMLResponse:
     return render_place_en(*found) if found else _not_found("/en/region", "en")
 
 
+def _value_text(item: dict[str, Any], value: Any, lang: str) -> str:
+    if item["type"] == "yesno":
+        return ("Yes" if value else "No") if lang == "en" else ("있어요" if value else "없어요")
+    if lang == "en":
+        inches = f" ({value / 2.54:.1f} in)" if item["unit"] == "cm" else ""
+        return f"{_number(value)} {item['unit']}{inches}"
+    return f"{_number(value)}{item['unit']}"
+
+
+def render_embed(row: dict[str, Any], checks: list[dict[str, Any]], lang: str = "ko") -> HTMLResponse:
+    """시설 홈페이지에 붙이는 작은 안내. 시설이 좋은 값만 골라 보여줄 수 없도록 꼭 확인할 항목을 모두 적는다."""
+    english = lang == "en"
+    place = {"콘텐츠ID": row["content_id"], "이름": row["title"], "주소": row["address"] or ""}
+    merge_checks(place, checks)
+    found = place.get("실측") or {}
+    who = WHO_EN if english else WHO
+    lines = []
+    for item in STANDARD["items"]:
+        entry = found.get(item["key"])
+        if not entry and not item.get("core"):
+            continue
+        label = escape(item["labelEn"] if english else item["label"])
+        if not entry:
+            text, when = ("Not measured yet" if english else "아직 몰라요"), ""
+        else:
+            text = _value_text(item, entry["값"], lang)
+            if entry["확인정도"] == "conflict":
+                text = "Being checked again" if english else "다시 확인하고 있어요"
+            when = (f"{entry['확인일']}, by {who.get(entry['확인자'], 'a visitor')}" if english
+                    else f"{entry['확인일']} {who.get(entry['확인자'], '방문자')} 확인")
+            if entry["오래됨"]:
+                when += ", check again" if english else ", 다시 확인 필요"
+        lines.append(f"<div><dt>{label}</dt><dd><b>{escape(text)}</b> <small>{escape(when)}</small></dd></div>")
+    title = "Wheelchair access" if english else "휠체어 이용 정보"
+    full = f"{WEB_BASE_URL}{'/en' if english else ''}/place/{row['content_id']}"
+    more = "See everything on StepFree Trip" if english else "스텝프리 트립에서 전체 보기"
+    html = f"""<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" /><title>{escape(row['title'])} {title}</title>
+<style>
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; padding: 16px; color: #191f28; background: #fff; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }}
+h1 {{ margin: 0 0 8px; font-size: 18px; }}
+dl {{ margin: 0; }}
+dl > div {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 8px 0; border-top: 1px solid #d1d6db; }}
+dd {{ margin: 0; }}
+small {{ color: #4e5968; font-size: 14px; }}
+a {{ display: inline-flex; align-items: center; min-height: 44px; color: #1b64da; }}
+</style></head><body>
+<h1><span lang="ko">{escape(row['title'])}</span> {title}</h1>
+<dl>{''.join(lines)}</dl>
+<a href="{escape(full)}" target="_blank" rel="noopener">{more}</a>
+</body></html>"""
+    return HTMLResponse(html, headers={"Cache-Control": "public, max-age=3600", "Content-Security-Policy": EMBED_POLICY})
+
+
+def render_manage(row: dict[str, Any], checks: list[dict[str, Any]]) -> HTMLResponse:
+    """시설 운영자가 무엇을 재야 하는지 보고, 재서 보내고, 자기 홈페이지에 붙이는 곳."""
+    content_id, name, address = row["content_id"], row["title"], row["address"] or ""
+    place = {"콘텐츠ID": content_id, "이름": name, "주소": address}
+    merge_checks(place, checks)
+    found = place.get("실측") or {}
+    core = [item for item in STANDARD["items"] if item.get("core")]
+    done = [item for item in core if item["key"] in found and not found[item["key"]]["오래됨"]]
+    stale = [item for item in STANDARD["items"] if (found.get(item["key"]) or {}).get("오래됨")]
+    missing = [item for item in core if item["key"] not in found]
+
+    def todo(items: list[dict[str, Any]]) -> str:
+        return "<dl>" + "".join(f'<div><dt>{escape(item["label"])}</dt><dd>{escape(item["how"])}</dd></div>'
+                                for item in items) + "</dl>"
+
+    send = escape("/?" + urlencode({"measure": content_id, "name": name, "address": address, "by": "facility"}))
+    body = [f"<h1>{escape(name)} 정보 관리</h1>",
+            f"<p>손님이 가장 먼저 확인하는 {len(core)}가지 중 <b>{len(done)}가지</b>가 확인됐어요.</p>"]
+    if missing:
+        body.append("<h2>아직 재지 않은 것</h2>" + todo(missing))
+    if stale:
+        body.append("<h2>1년이 지나 다시 재야 하는 것</h2>" + todo(stale))
+    body.append(f'<a class="go" href="{send}">재서 보내기</a>'
+                "<p>줄자와 휴대폰만 있으면 돼요. 사람이 확인한 뒤에 공개하고, 시설이 알려준 값이라고 함께 적어요. "
+                "좁거나 턱이 있어도 그대로 적어 주세요. 미리 알면 손님이 헛걸음하지 않아요.</p>")
+    body.append("<h2>우리 홈페이지에 붙이기</h2><p>아래 글을 복사해 홈페이지에 넣으세요. "
+                "정보가 바뀌면 붙인 곳도 하루 안에 바뀌어요.</p>")
+    for label, prefix, title in (("한국어", "", f"{name} 휠체어 이용 정보"), ("영어", "/en", f"Wheelchair access at {name}")):
+        code = (f'<iframe src="{WEB_BASE_URL}{prefix}/embed/place/{content_id}" title="{escape(title)}" '
+                'width="100%" height="480" style="border:1px solid #d1d6db;border-radius:12px" loading="lazy"></iframe>')
+        body.append(f'<p><label for="code{prefix[1:]}"><b>{label} 안내</b></label></p>'
+                    f'<textarea id="code{prefix[1:]}" rows="6" readonly>{escape(code)}</textarea>'
+                    f'<nav><a href="{prefix}/embed/place/{content_id}">{label} 안내 미리 보기</a></nav>')
+    body.append("<p>확인되지 않은 항목은 '아직 몰라요'로 보이고, 불리한 값만 골라 숨길 수는 없어요.</p>"
+                f'<nav><a href="/place/{content_id}">손님이 보는 페이지로 가기</a></nav>')
+    page = _page(f"{name} 정보 관리", f"{name}의 휠체어 이용 정보를 재서 보내고 홈페이지에 붙이세요.",
+                 f"/place/{content_id}/manage", "".join(body), index=False)
+    page.headers["Cache-Control"] = "no-store"  # 보낸 값이 승인되면 바로 보이게 한다.
+    return page
+
+
+def _facility_page(content_id: str, render: Any, lang: str = "ko") -> HTMLResponse:
+    home = "/en/region" if lang == "en" else "/"
+    if not _is_content_id(content_id):
+        return _not_found(home, lang)
+    try:
+        found = _load_place(content_id)
+    except Exception:
+        return _unavailable(home, lang)
+    return render(*found) if found else _not_found(home, lang)
+
+
+@router.get("/place/{content_id}/manage")
+def manage_page(content_id: str) -> HTMLResponse:
+    return _facility_page(content_id, render_manage)
+
+
+@router.get("/embed/place/{content_id}")
+def embed_page(content_id: str) -> HTMLResponse:
+    return _facility_page(content_id, render_embed)
+
+
+@router.get("/en/embed/place/{content_id}")
+def embed_page_en(content_id: str) -> HTMLResponse:
+    return _facility_page(content_id, lambda row, checks: render_embed(row, checks, "en"), "en")
+
+
+def list_places(city: str, category: str) -> dict[str, Any]:
+    """영어 찾기 화면이 쓰는 목록. 이용자의 휠체어 치수는 받지 않고, 비교는 화면이 기기 안에서 한다."""
+    from server import _access_items
+
+    sido = SIDO_BY_SLUG[city]
+    ids = [row["content_id"] for row in place_index()
+           if row["region"] and row["region"][0] == sido and row["category"] == category]
+    rows = _rows("select content_id, title, address, phone, accessibility from accessibility_places "
+                 "where content_id = any(%s)", (ids,)) if ids else []
+    places = []
+    for row in rows:
+        items = _access_items(row["accessibility"] if isinstance(row["accessibility"], dict) else {})
+        places.append({"콘텐츠ID": row["content_id"], "이름": row["title"], "주소": row["address"] or "",
+                       "전화": _phone_from_abroad(row["phone"] or ""), "시설상태": items})
+    checks = _rows("select content_id, place_name_normalized, address, contributor, checked_on, measurements, "
+                   "reporter_key, user_key from field_checks where status = 'approved' and content_id = any(%s)", (ids,)) if ids else []
+    for place in places:
+        merge_checks(place, [check for check in checks if check["content_id"] == place["콘텐츠ID"]])
+    places.sort(key=lambda p: (-len(p.get("실측") or {}), -len(p["시설상태"]), p["이름"]))
+    return {"total": len(places), "places": places[:LIST_LIMIT]}
+
+
+REPORT_LIST_LIMIT = 60
+
+
+def _report_intro() -> str:
+    program = rewards.program()
+    won = program["rewardWon"]
+    pay = (f"<p><b>검수를 통과한 제보 한 건에 {won:,}원</b>을 드려요. 한 곳에 {program['perPlace']}명까지, "
+           f"한 사람이 한 달에 {program['perMonth']}건까지 받을 수 있어요. 갈 수 있는 곳이든 아니든 금액은 같아요.</p>"
+           if won else "<p>지금은 리워드 없이 제보를 받고 있어요.</p>")
+    return (pay + "<h2>이렇게 재요</h2><ul>"
+            "<li>입구 턱 높이, 출입문 폭, 화장실 문 폭을 줄자로 재요.</li>"
+            f"<li>줄자 눈금이 보이는 사진을 {program['minPhotos']}장 이상 찍어요. 얼굴과 차 번호는 나오지 않게 해 주세요.</li>"
+            "<li>주차 구역, 경사로, 엘리베이터, 장애인 화장실이 있는지 확인해요.</li>"
+            "<li>운영하는 곳에 방해되지 않게, 들어가도 되는 곳에서만 재요.</li></ul>"
+            "<p>사람이 사진과 값을 확인한 뒤에 공개해요. 서로 다른 두 사람의 값이 맞으면 확인이 끝나요.</p>")
+
+
+@router.get("/report")
+def report_index_page() -> HTMLResponse:
+    try:
+        rows = place_index()
+    except Exception:
+        return _unavailable("/report")
+    count = Counter(row["region"][0] for row in rows if row["region"])
+    links = "".join(f'<li><a href="/report/{slug}">{escape(sido)}</a></li>'
+                    for slug, sido in SIDO_BY_SLUG.items() if count[sido])
+    return _page("여행지 턱과 문 폭 제보하기", "여행지의 입구 턱과 문 폭을 재서 알려 주세요.", "/report",
+                 "<h1>여행지의 턱과 문 폭을 재서 알려 주세요</h1>"
+                 "<p>휠체어로 갈 수 있는지는 숫자를 알아야 정할 수 있어요. 가까운 곳부터 도와주세요.</p>"
+                 + _report_intro() + f'<h2>어느 지역인가요?</h2><ul class="list">{links}</ul>')
+
+
+@router.get("/report/{slug}")
+def report_region_page(slug: str) -> HTMLResponse:
+    """제보가 필요한 곳. 한 사람만 확인한 곳을 먼저 보여 확인을 끝낸다."""
+    sido, path = SIDO_BY_SLUG.get(slug), f"/report/{quote(slug)}"
+    if not sido:
+        return _not_found(path)
+    try:
+        rows = {row["content_id"]: row for row in place_index() if row["region"] and row["region"][0] == sido}
+        checks = _rows("select content_id, place_name_normalized, address, contributor, checked_on, measurements, "
+                       "reporter_key, user_key from field_checks where status = 'approved' and content_id = any(%s)",
+                       (list(rows),))
+    except Exception:
+        return _unavailable(path)
+    waiting: dict[int, list[str]] = {0: [], 1: []}
+    for content_id, row in rows.items():
+        place = {"콘텐츠ID": content_id, "이름": row["title"], "주소": row["address"] or ""}
+        merge_checks(place, [check for check in checks if check["content_id"] == content_id])
+        found = place.get("실측") or {}
+        done = [key for key in rewards.CORE_KEYS
+                if key in found and not found[key]["오래됨"] and found[key]["확인정도"] == "confirmed"]
+        if len(done) == len(rewards.CORE_KEYS):
+            continue
+        link = escape("/?" + urlencode({"measure": content_id, "name": row["title"], "address": row["address"] or ""}))
+        waiting[0 if found else 1].append(
+            f'<li><a href="{link}">{escape(row["title"])}</a>'
+            f'<br /><span class="sub">{escape(row["category"] or "")} · {escape(row["address"] or "")}</span></li>')
+    body = [f"<h1>{escape(sido)}에서 확인이 필요한 곳</h1><p>장소를 누르면 재서 보내는 화면이 열려요.</p>"]
+    for order, title in ((0, "한 번 더 확인이 필요한 곳"), (1, "아직 아무도 재지 않은 곳")):
+        items = waiting[order]
+        if items:
+            more = f"<p>모두 {len(items):,}곳 중 {REPORT_LIST_LIMIT}곳을 보여드려요.</p>" if len(items) > REPORT_LIST_LIMIT else ""
+            body.append(f'<h2>{title}</h2>{more}<ul class="list">{"".join(items[:REPORT_LIST_LIMIT])}</ul>')
+    if not (waiting[0] or waiting[1]):
+        body.append("<p>지금은 확인이 필요한 곳이 없어요.</p>")
+    body.append(_report_intro() + '<nav><a href="/report">다른 지역 보기</a></nav>')
+    return _page(f"{sido} 제보가 필요한 곳", f"{sido}에서 턱과 문 폭을 재야 하는 여행지예요.", path, "".join(body), index=False)
+
+
 @router.get("/en/region")
 def region_index_page_en() -> HTMLResponse:
     try:
@@ -427,6 +660,7 @@ def region_index_page_en() -> HTMLResponse:
                     for sido, count in sorted(counts.items(), key=lambda pair: SIDO_EN[pair[0]]))
     body = ("<h1>Wheelchair access in Korea</h1><p>Step, door and restroom information for hotels, attractions and "
             "restaurants. We tell you what is measured, what is only listed, and what nobody has checked yet.</p>"
+            '<a class="go" href="/en/find">Check places against your wheelchair size</a>'
             f'<ul class="list">{links}</ul>')
     return _page("Wheelchair access in Korea by region",
                  "Wheelchair access information for hotels, attractions and restaurants across Korea.",
@@ -446,7 +680,8 @@ def region_page_en(slug: str) -> HTMLResponse:
         return _not_found("/en/region", "en")
     city = SIDO_EN[sido]
     body = [f"<h1>Wheelchair access in {city}, Korea</h1><p>{len(places)} places with access information. "
-            "Being listed does not mean a place is wheelchair accessible. Open it to see what is known.</p>"]
+            "Being listed does not mean a place is wheelchair accessible. Open it to see what is known.</p>"
+            f'<a class="go" href="/en/find?city={slug}">Check places against your wheelchair size</a>']
     for category in _categories(places):
         links = "".join(f'<li><a href="/en/place/{quote(row["content_id"])}" lang="ko">{escape(row["title"])}</a></li>'
                         for row in places if row["category"] == category)
@@ -463,7 +698,7 @@ def sitemap() -> Response:
     except Exception:
         return PlainTextResponse("temporarily unavailable", status_code=503, headers={"Retry-After": "300"})
     regions = sorted({row["region"] for row in places if row["region"]})
-    urls = ["/", "/region", "/en/region", *(region_path(region) for region in regions),
+    urls = ["/", "/region", "/en/region", "/en/find", "/report", *(region_path(region) for region in regions),
             *(f"/en/region/{SIDO_EN[sido].lower()}" for sido in sorted({region[0] for region in regions}))]
     entries = [f"<url><loc>{escape(WEB_BASE_URL + url)}</loc></url>" for url in urls]
     entries += [f"<url><loc>{WEB_BASE_URL}{prefix}/place/{quote(row['content_id'])}</loc>"

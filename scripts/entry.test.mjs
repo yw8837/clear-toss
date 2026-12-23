@@ -8,7 +8,7 @@ registerHooks({
   resolve: (name, context, next) =>
     next(/^\.\.?\/[^.]+$/.test(name) ? `${name}.ts` : name, context),
 });
-const { readSharedTrip, readVisitSource, sharedTripPath } = await import(
+const { readMeasureLink, readSharedTrip, readVisitSource, sharedTripPath } = await import(
   "../src/lib/entry.ts"
 );
 
@@ -25,4 +25,15 @@ test("장소 페이지의 링크로 열면 그 장소를 바로 찾는다", () =
     region: "태종대",
     needs: "휠체어",
   });
+});
+
+test("시설 관리와 제보 목록에서 온 링크만 측정 화면을 연다", () => {
+  const link = `?${new URLSearchParams({ measure: "7", name: "시험관", address: "부산 영도구" })}`;
+  assert.deepEqual(readMeasureLink(link), {
+    place: { 콘텐츠ID: "7", 이름: "시험관", 주소: "부산 영도구" },
+    byFacility: false,
+  });
+  assert.equal(readMeasureLink(`${link}&by=facility`).byFacility, true);
+  for (const bad of ["", "?measure=7", "?measure=a&name=x", `?measure=7&name=${"가".repeat(81)}`])
+    assert.equal(readMeasureLink(bad), null);
 });

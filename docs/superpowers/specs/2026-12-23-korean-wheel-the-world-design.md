@@ -22,17 +22,28 @@
 
 폭 여유 5cm와 침대 높이 차이 5cm는 법정 기준이 아니라 서비스가 정한 값이다. 실제 이용자 시험으로 다시 정한다.
 
+## 제보와 확인
+- 제보는 `/report`에서 지역을 고르고 장소를 눌러 시작한다. 한 사람만 확인한 곳을 먼저 보여준다.
+- 방문자 값은 서로 다른 두 사람의 값이 맞아야(폭 2cm, 턱 1cm 이내) 확인 완료다. 어긋나면 맞음도 안 맞음도 아닌 모름으로 둔다. 시설이 보낸 값은 사람 수에 넣지 않는다.
+- 웹은 로그인이 없어 기기에서 만든 무작위 번호로 사람을 나눈다. 기기 두 대를 쓰면 막지 못하므로 줄자 사진 검수와 표본 재측정을 함께 한다.
+- 리워드는 `REPORT_REWARD_WON`(건당 금액)과 `REPORT_REWARD_BUDGET_WON`(전체 예산)을 정해야 켜진다. 기본은 0원이다. 결과가 좋든 나쁘든 금액이 같다. 줄 금액을 정하고 지급 여부를 적는 데까지만 하며 송금은 하지 않는다.
+
+## 시설과 기관
+- `/place/번호/manage`에서 시설은 빠진 항목을 보고, 재서 보내고, 홈페이지에 붙일 코드를 복사한다. 모든 값은 검수를 거치므로 로그인 없이 연다. `/embed/place/번호`만 다른 사이트 안에서 열린다. 불리한 값도 숨길 수 없다.
+- 지역 검증 보고서는 `python backend/scripts/region_report.py 부산광역시 영도구 --out report.html`로 만든다. 시설별 부족한 점이 담겨 웹에 공개하지 않는다. 턱 2cm와 문 폭 90cm는 서비스가 정한 값이며 법정 기준 판정이 아니다.
+- 영어 찾기 `/en/find`는 휠체어 치수를 서버로 보내지 않고 화면에서 비교한다.
+
 ## 이번에 하지 않은 것
-리워드 지급, 예약과 결제, 장소 검색 화면의 영어 번역, 웹 로그인, 안드로이드 묶기, 시설이 직접 쓰는 관리 화면과 지자체 보고서. 순서는 기획 문서의 로드맵을 따른다.
+리워드의 실제 송금과 받는 사람 정보 수집, 예약과 결제, 웹 로그인, 안드로이드 묶기, 시설 운영자 본인 확인. 순서는 기획 문서의 로드맵을 따른다.
 
 ## 확인하지 못한 것
 - 무장애 여행정보의 변경 목록 주소 `areaBasedSyncList2`. 기능이 있다는 것은 공공데이터포털에서 확인했지만 영문 이름은 같은 계열 API를 따랐다. 실제 키로 `--changed-since 날짜 --dry-run`을 먼저 실행한다.
 - 하루 호출 한도. 활용신청 화면에서 확인한다.
 
 ## 운영 순서
-1. `backend/sql/002_field_checks.sql`, `003_fix_merged_sido.sql`, `004_usage_daily.sql`을 Supabase에 적용한다.
+1. `backend/sql/002_field_checks.sql`, `003_fix_merged_sido.sql`, `004_usage_daily.sql`, `005_field_check_rewards.sql`을 Supabase에 적용한다.
 2. API를 배포한다(`cloudflare/`, `npm run deploy`). 웹이 장소 페이지를 API에서 받아 오므로 API가 먼저다.
 3. 전체 적재를 한 번 실행한다(`python backend/scripts/sync_accessibility.py`).
 4. `npm run build:web` 뒤 `cloudflare/`에서 `npx wrangler deploy -c wrangler.web.jsonc`로 웹을 올린다.
 5. GitHub Actions에 `DATA_KEY`, `SUPABASE_PW` 비밀값과 `SYNC_ENABLED=true` 변수를 넣어 자동 갱신을 켠다.
-6. 현장 기록은 `python backend/scripts/review_field_checks.py list`로 보고 승인하거나 반려한다.
+6. 현장 기록은 `python backend/scripts/review_field_checks.py list`로 보고 승인하거나 반려한다. 줄 리워드는 `rewards`, 지급 기록은 `paid 접수번호`로 관리한다.

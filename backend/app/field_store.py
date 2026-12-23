@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 import secrets
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from typing import Any
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
+from . import rewards
 from .measurements import STALE_AFTER_DAYS, STANDARD, clean_checked_on, clean_measurements
 from .report_store import _db_conn
 from .reports import ReportError, _clean_text, validate_photos
@@ -37,6 +39,7 @@ def _area(address: str | None) -> str:
 def build_field_check(
     *, place_name: str, address: str, content_id: str, contributor: str, checked_on: str,
     measurements: str, note: str, photos: list[tuple[str, bytes]], user_key: int | None = None,
+    reporter_key: str = "",
 ) -> dict[str, Any]:
     if contributor not in PUBLIC_CONTRIBUTORS:
         raise ReportError("누가 확인했는지 골라 주세요.")
@@ -59,6 +62,8 @@ def build_field_check(
         "note": _clean_text(note, 300, "추가 설명"),
         "photos": validate_photos(photos),
         "user_key": user_key,
+        # 형식이 다르면 제보는 받되 사람 구분에는 쓰지 않는다.
+        "reporter_key": reporter_key if re.fullmatch(r"[0-9a-f-]{36}", reporter_key or "") else None,
     }
 
 
@@ -71,14 +76,14 @@ def save_field_check(record: dict[str, Any]) -> dict[str, Any]:
                 """
                 insert into field_checks
                     (id, receipt_no, standard_version, content_id, place_name, place_name_normalized,
-                     address, contributor, checked_on, measurements, note, photo_count, user_key)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     address, contributor, checked_on, measurements, note, photo_count, user_key, reporter_key)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     record["id"], record["receipt_no"], record["standard_version"], record["content_id"],
                     record["place_name"], record["place_name_normalized"], record["address"],
                     record["contributor"], record["checked_on"], Json(record["measurements"]),
-                    record["note"], len(photos), record["user_key"],
+                    record["note"], len(photos), record["user_key"], record["reporter_key"],
                 ),
             )
             for photo in photos:
@@ -99,7 +104,7 @@ def find_field_check(receipt_no: str) -> dict[str, Any] | None:
     try:
         with conn, conn.cursor() as cur:
             cur.execute(
-                "select receipt_no, status, place_name, created_at, reviewed_at, reviewer_note "
+                "select receipt_no, status, place_name, created_at, reviewed_at, reviewer_note, reward_won, reward_paid_at "
                 "from field_checks where receipt_no = %s", (receipt_no,),
             )
             row = cur.fetchone()
@@ -109,10 +114,11 @@ def find_field_check(receipt_no: str) -> dict[str, Any] | None:
         return None
     return {"receiptNo": row[0], "status": row[1], "placeName": row[2],
             "createdAt": row[3].isoformat() if row[3] else None,
-            "reviewedAt": row[4].isoformat() if row[4] else None, "reviewerNote": row[5]}
+            "reviewedAt": row[4].isoformat() if row[4] else None, "reviewerNote": row[5],
+            "rewardWon": row[6], "rewardPaid": row[7] is not None}
 
 
-def approved_checks(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def approved_checks(places: list[dict[str, Any]], limit: int = 300) -> list[dict[str, Any]]:
     ids = [str(p.get("콘텐츠ID")) for p in places if p.get("콘텐츠ID")]
     names = [normalize_name(p.get("이름")) for p in places if p.get("이름")]
     if not ids and not names:
@@ -123,14 +129,14 @@ def approved_checks(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cur.execute(
                 """
                 select content_id, place_name_normalized, address, contributor, checked_on,
-                       measurements, photo_count
+                       measurements, photo_count, reporter_key, user_key
                 from field_checks
                 where status = 'approved'
                   and (content_id = any(%s) or place_name_normalized = any(%s))
                 order by checked_on desc
-                limit 300
+                limit %s
                 """,
-                (ids, names),
+                (ids, names, limit),
             )
             return [dict(row) for row in cur.fetchall()]
     finally:
@@ -144,6 +150,39 @@ def _matches(place: dict[str, Any], row: dict[str, Any]) -> bool:
     area = _area(place.get("주소"))
     return bool(area) and area == _area(row.get("address")) and \
         normalize_name(place.get("이름")) == row.get("place_name_normalized")
+
+
+def _same_person(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    return any(left.get(key) and left.get(key) == right.get(key) for key in ("reporter_key", "user_key"))
+
+
+def _agrees(key: str, left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    return abs(left - right) <= (1 if key.endswith("_step") else 2)
+
+
+def confirmation(key: str, rows: list[dict[str, Any]]) -> str:
+    """최근 1년 기록으로 본 확인 정도.
+
+    confirmed: 조사원이 쟀거나 서로 다른 두 사람의 값이 맞음 / conflict: 값이 서로 어긋남 / single: 한 사람만 확인
+    시설이 보낸 값은 자기 시설에 유리할 수 있어 사람 수에 넣지 않는다.
+    """
+    people: list[dict[str, Any]] = []
+    for row in sorted(rows, key=lambda r: r["checked_on"], reverse=True):
+        if key not in (row["measurements"] or {}):
+            continue
+        if row["contributor"] == "surveyor":
+            return "confirmed"
+        # 같은 사람은 마지막 값만 본다.
+        if row["contributor"] == "visitor" and not any(_same_person(row, other) for other in people):
+            people.append(row)
+    values = [row["measurements"][key] for row in people]
+    if any(not _agrees(key, a, b) for i, a in enumerate(values) for b in values[i + 1:]):
+        return "conflict"
+    # 누군지 구분할 수 없는 기록은 두 번째 사람으로 세지 않는다.
+    known = [row for row in people if row.get("reporter_key") or row.get("user_key")]
+    return "confirmed" if len(known) >= 2 else "single"
 
 
 def merge_checks(place: dict[str, Any], rows: list[dict[str, Any]], today: date | None = None) -> None:
@@ -162,6 +201,9 @@ def merge_checks(place: dict[str, Any], rows: list[dict[str, Any]], today: date 
                 "값": value, "확인일": row["checked_on"].isoformat(),
                 "확인자": row["contributor"], "오래됨": row["checked_on"] < fresh_from,
             })
+    fresh = [row for row in mine if row["checked_on"] >= fresh_from]
+    for key, entry in merged.items():
+        entry["확인정도"] = confirmation(key, fresh)
     if merged:
         place["실측"] = merged
         place["실측_확인일"] = max(item["확인일"] for item in merged.values())
@@ -204,6 +246,69 @@ def load_photos(receipt_no: str) -> list[tuple[str, bytes]]:
         conn.close()
 
 
+def reward_history(cur: Any, record: dict[str, Any]) -> dict[str, int]:
+    """리워드 상한과 중복을 판단할 때 쓰는 건수. 최근 1년과 이번 달을 본다."""
+    cur.execute(
+        """
+        select count(*) filter (where content_id = %(place)s and checked_on >= current_date - 365),
+               count(*) filter (where content_id = %(place)s and (reporter_key = %(person)s or user_key = %(user)s)
+                                and checked_on >= current_date - 365),
+               count(*) filter (where (reporter_key = %(person)s or user_key = %(user)s)
+                                and reviewed_at >= date_trunc('month', now())),
+               coalesce(sum(reward_won), 0)
+        from field_checks where reward_won > 0
+        """,
+        {"place": record["content_id"], "person": record["reporter_key"], "user": record["user_key"]},
+    )
+    place, mine_here, month, spent = cur.fetchone()
+    cur.execute(
+        "select count(*) from field_check_photos p join field_check_photos q on q.sha256 = p.sha256 "
+        "and q.check_id <> p.check_id where p.check_id = %s", (record["id"],),
+    )
+    return {"place": place, "mine_here": mine_here, "month": month, "spent": int(spent),
+            "same_photo": cur.fetchone()[0]}
+
+
+def reward_check(receipt_no: str) -> str:
+    """검수 전에 보는 리워드 판단. 줄 수 있으면 빈 글이다."""
+    conn = _db_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            record = _reward_record(cur, receipt_no)
+            return rewards.reason_not_payable(record, reward_history(cur, record)) if record else "없는 접수 번호예요."
+    finally:
+        conn.close()
+
+
+def _reward_record(cur: Any, receipt_no: str) -> dict[str, Any] | None:
+    keys = ("id", "contributor", "content_id", "reporter_key", "user_key", "measurements", "photo_count")
+    cur.execute(f"select {', '.join(keys)} from field_checks where receipt_no = %s", (receipt_no,))
+    row = cur.fetchone()
+    return dict(zip(keys, row)) if row else None
+
+
+def unpaid_rewards() -> list[dict[str, Any]]:
+    conn = _db_conn()
+    try:
+        with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("select receipt_no, place_name, reward_won, reviewed_at from field_checks "
+                        "where reward_won > 0 and reward_paid_at is null order by reviewed_at")
+            return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def mark_paid(receipt_no: str) -> bool:
+    conn = _db_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("update field_checks set reward_paid_at = now() "
+                        "where receipt_no = %s and reward_won > 0 and reward_paid_at is null", (receipt_no,))
+            return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
 def review(receipt_no: str, status: str, note: str = "", contributor: str | None = None) -> bool:
     if status not in ("approved", "rejected") or contributor not in (None, *CONTRIBUTORS):
         raise ValueError("invalid review")
@@ -215,6 +320,15 @@ def review(receipt_no: str, status: str, note: str = "", contributor: str | None
                 "contributor = coalesce(%s, contributor) where receipt_no = %s and status = 'pending'",
                 (status, note[:300], contributor, receipt_no),
             )
-            return cur.rowcount == 1
+            if cur.rowcount != 1:
+                return False
+            if status == "approved":
+                # 동시에 검수해도 예산과 상한을 넘지 않게 한 번에 하나씩 정한다.
+                cur.execute("select pg_advisory_xact_lock(hashtext('field_check_rewards'))")
+                record = _reward_record(cur, receipt_no)
+                if not rewards.reason_not_payable(record, reward_history(cur, record)):
+                    cur.execute("update field_checks set reward_won = %s where receipt_no = %s",
+                                (rewards.program()["rewardWon"], receipt_no))
+            return True
     finally:
         conn.close()

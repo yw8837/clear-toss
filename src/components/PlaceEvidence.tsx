@@ -1,5 +1,6 @@
 import { type FitResult, type FitState } from "../lib/fit";
 import {
+  confirmText,
   CONTRIBUTOR_LABEL,
   MEASURE_ITEMS,
   measuredText,
@@ -92,6 +93,7 @@ export function PlaceEvidence({ place }: { place: Place }) {
                   <small>
                     {CONTRIBUTOR_LABEL[value.확인자]} ·{" "}
                     {value.확인일.replace(/-/g, ". ")}.
+                    {confirmText(value) && ` · ${confirmText(value)}`}
                     {value.오래됨 ? " · 다시 확인 필요" : ""}
                   </small>
                 </dd>

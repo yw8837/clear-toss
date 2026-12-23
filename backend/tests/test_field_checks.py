@@ -21,7 +21,7 @@ if PG_PORT:
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import field_store, main  # noqa: E402
+from app import field_store, main, region_report, rewards  # noqa: E402
 from app.measurements import ITEMS, MeasurementError, clean_checked_on, clean_measurements  # noqa: E402
 
 TODAY = date.today()
@@ -78,6 +78,68 @@ def test_merge() -> None:
     assert both["entrance_step"]["값"] == 3.0 and both["elevator"]["오래됨"] is True
 
 
+def test_confirmation() -> None:
+    def level(*rows, key="entrance_step"):
+        place = {"콘텐츠ID": "100", "이름": "솔향수목원", "주소": "강원특별자치도 강릉시 1"}
+        field_store.merge_checks(place, list(rows), TODAY)
+        return place["실측"][key]["확인정도"]
+
+    one, two = row(reporter_key="a"), row(reporter_key="b", measurements={"entrance_step": 4.0})
+    assert level(one) == "single" and level(one, two) == "confirmed"
+    assert level(one, row(reporter_key="b", measurements={"entrance_step": 9.0})) == "conflict"
+    # 같은 사람, 구분할 수 없는 사람, 시설, 1년이 지난 기록은 두 번째 사람이 아니다.
+    assert level(one, row(reporter_key="a", checked_on=TODAY - timedelta(days=9))) == "single"
+    assert level(row(reporter_key="a", user_key=7), row(reporter_key="b", user_key=7)) == "single"
+    assert level(one, row()) == "single" and level(one, row(reporter_key="b", contributor="facility")) == "single"
+    assert level(one, row(reporter_key="b", checked_on=TODAY - timedelta(days=400))) == "single"
+    assert level(row(contributor="surveyor")) == "confirmed"
+
+
+CORE_VALUES = {"parking_accessible": True, "entrance_step": 0, "entrance_door_width": 92, "entrance_ramp": False,
+               "elevator": False, "toilet_accessible": True, "toilet_door_width": 91}
+
+
+def test_reward_rules() -> None:
+    record = {"contributor": "visitor", "reporter_key": "a", "content_id": "1", "measurements": CORE_VALUES, "photo_count": 2}
+    clean = {"same_photo": 0, "mine_here": 0, "place": 0, "month": 0, "spent": 0}
+    os.environ.pop("REPORT_REWARD_WON", None)
+    assert rewards.reason_not_payable(record, clean), "금액을 정하지 않으면 리워드가 없어야 합니다"
+    os.environ.update(REPORT_REWARD_WON="20000", REPORT_REWARD_BUDGET_WON="40000")
+    try:
+        assert rewards.reason_not_payable(record, clean) == ""
+        for change in ({"contributor": "facility"}, {"reporter_key": None}, {"content_id": None}, {"photo_count": 1},
+                       {"measurements": {"entrance_step": 0}}):
+            assert rewards.reason_not_payable({**record, **change}, clean), change
+        for change in ({"same_photo": 1}, {"mine_here": 1}, {"place": 2}, {"month": 10}, {"spent": 20001}):
+            assert rewards.reason_not_payable(record, {**clean, **change}), change
+    finally:
+        os.environ.pop("REPORT_REWARD_WON"), os.environ.pop("REPORT_REWARD_BUDGET_WON")
+
+
+def test_region_report() -> None:
+    def fact(key, state):
+        return {"항목": key, "이름": key, "내용": f"{key} 안내", "상태": state}
+
+    base = {"content_id": None, "place_name_normalized": "", "address": "", "photo_count": 2, "contributor": "surveyor"}
+    places = [{"콘텐츠ID": str(i), "이름": f"곳{i}<b>", "주소": "부산 영도구", "시설상태": facts} for i, facts in enumerate((
+        [fact("exit", "available"), fact("restroom", "available")],  # 턱이 높고 화장실이 없는 곳
+        [fact("exit", "available"), fact("elevator", "unknown")],  # 공공데이터와 같은 곳
+        [fact("exit", "unavailable")]))]  # 재지 않은 곳
+    checks = [{**base, "content_id": "0", "checked_on": TODAY,
+               "measurements": {**CORE_VALUES, "entrance_step": 12, "toilet_accessible": False}},
+              {**base, "content_id": "1", "checked_on": TODAY, "measurements": {"entrance_step": 0, "elevator": True}}]
+    data = region_report.build(places, checks, TODAY)
+    assert (data["대상"], data["측정"], data["완료"]) == (3, 2, 1)
+    assert (data["비교수"], data["다른수"]) == (3, 2), "뜻이 분명하지 않은 문장은 비교하지 않습니다"
+    assert dict(data["항목"])[ITEMS["toilet_door_width"]["label"]] == 1
+    assert len(data["장소"][0]["제안"]) == 2 and data["장소"][1]["제안"] == []
+    page = region_report.render("부산광역시 영도구", data, TODAY)
+    assert "67%" in page and "미확인" in page and "<b>" not in page.replace("&lt;b&gt;", "") and "지어낸" not in page
+    # 1년이 지난 값으로는 다르다고 말하지 않는다.
+    old = region_report.build(places, [{**checks[0], "checked_on": TODAY - timedelta(days=400)}], TODAY)
+    assert old["비교수"] == 0 and old["완료"] == 0 and "비교할 자료 없음" in region_report.render("가", old, TODAY)
+
+
 def test_api_boundary() -> None:
     client = TestClient(main.app)
     assert client.get("/api/v1/measurement-standard").json()["data"]["version"] == "kr-1"
@@ -127,7 +189,8 @@ def test_database_round_trip() -> None:
 
     conn = field_store._db_conn()
     with conn, conn.cursor() as cur:
-        for name in ("001_accessibility_places.sql", "002_field_checks.sql", "002_field_checks.sql", "003_fix_merged_sido.sql"):
+        for name in ("001_accessibility_places.sql", "002_field_checks.sql", "002_field_checks.sql", "005_field_check_rewards.sql",
+                     "005_field_check_rewards.sql", "003_fix_merged_sido.sql"):
             cur.execute((BACKEND / "sql" / name).read_text(encoding="utf-8"))
         cur.execute("delete from field_checks; delete from accessibility_places")
         for cid, addr, sido, sgg in (("1", "전남광주통합특별시 여수시 1", "광주광역시", "여수시"),
@@ -159,7 +222,7 @@ def test_database_round_trip() -> None:
     assert field_store.review(receipt, "approved", contributor="surveyor")
     assert not field_store.review(receipt, "rejected"), "끝난 검수는 다시 바꾸지 않습니다"
     assert result()["실측"]["entrance_door_width"] == {
-        "값": 92.0, "확인일": TODAY.isoformat(), "확인자": "surveyor", "오래됨": False}
+        "값": 92.0, "확인일": TODAY.isoformat(), "확인자": "surveyor", "오래됨": False, "확인정도": "confirmed"}
     assert client.get(f"/api/v1/field-checks/{receipt}").json()["data"]["status"] == "approved"
     user_store.unlink_user(4242)
     conn = field_store._db_conn()
@@ -169,6 +232,34 @@ def test_database_round_trip() -> None:
         cur.execute("select relrowsecurity from pg_class where relname in ('field_checks','field_check_photos')")
         assert cur.fetchall() == [(True,), (True,)]
     conn.close()
+    os.environ.update(REPORT_REWARD_WON="20000", REPORT_REWARD_BUDGET_WON="40000")
+    try:
+        assert client.get("/api/v1/report-program").json()["data"]["rewardWon"] == 20000
+
+        def report(person: str, place: str, shade: bytes) -> str:
+            main._report_times.clear()
+            form = {**FORM, "contentId": place, "measurements": json.dumps(CORE_VALUES),
+                    "reporterKey": f"00000000-0000-4000-8000-00000000000{person}"}
+            photos = [("photos", (f"{n}.png", PNG + shade + bytes([n]), "image/png")) for n in range(2)]
+            done = client.post("/api/v1/field-checks", data=form, files=photos)
+            assert done.status_code == 200, done.text
+            return done.json()["data"]["receiptNo"]
+
+        def won(number: str) -> int:
+            assert field_store.review(number, "approved")
+            return client.get(f"/api/v1/field-checks/{number}").json()["data"]["rewardWon"]
+
+        first = report("1", "500", b"a")
+        assert field_store.reward_check(first) == "" and won(first) == 20000
+        assert won(report("1", "500", b"b")) == 0, "같은 사람은 한 곳에서 한 번만 받습니다"
+        assert won(report("2", "500", b"a")) == 0, "같은 사진으로는 받을 수 없습니다"
+        assert won(report("3", "500", b"c")) == 20000
+        assert won(report("4", "501", b"d")) == 0, "예산을 넘기지 않습니다"
+        assert len(field_store.unpaid_rewards()) == 2
+        assert field_store.mark_paid(first) and not field_store.mark_paid(first)
+        assert client.get(f"/api/v1/field-checks/{first}").json()["data"]["rewardPaid"] is True
+    finally:
+        os.environ.pop("REPORT_REWARD_WON"), os.environ.pop("REPORT_REWARD_BUDGET_WON")
     print("통과: 실제 DB에서 접수·검수·공개·연결 해제가 이어집니다.")
 
 

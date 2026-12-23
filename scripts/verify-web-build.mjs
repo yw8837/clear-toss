@@ -5,6 +5,7 @@ const files = readdirSync("dist-web/assets").map((name) => `dist-web/assets/${na
 const text = files.map((file) => readFileSync(file, "utf8")).join("\n");
 const html = readFileSync("dist-web/index.html", "utf8");
 const problems = [];
+if (!readFileSync("dist-web/en/find.html", "utf8").includes('lang="en"')) problems.push("영어 찾기 화면이 없어요.");
 if (/TossAds\.initialize|ReactNativeWebView|tds-mobile/.test(text)) problems.push("토스 SDK 코드가 들어 있어요.");
 if (html.includes("user-scalable=no")) problems.push("웹에서는 화면 확대를 막으면 안 돼요.");
 if (!html.includes("manifest.webmanifest")) problems.push("웹 매니페스트 연결이 없어요.");

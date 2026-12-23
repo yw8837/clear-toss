@@ -22,7 +22,12 @@ import {
   hasFitProfile,
   type FitProfile,
 } from "./lib/fit";
-import { readSharedTrip, resolveEntryPath, sharedTripPath } from "./lib/entry";
+import {
+  readMeasureLink,
+  readSharedTrip,
+  resolveEntryPath,
+  sharedTripPath,
+} from "./lib/entry";
 import {
   APP_NAME,
   hasTossAccount,
@@ -150,6 +155,7 @@ export default function App() {
   const [inputFocused, setInputFocused] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [checkPlace, setCheckPlace] = useState<Place | null>(null);
+  const [checkedByFacility, setCheckedByFacility] = useState(false);
   const [fit, setFit] = useState<FitProfile>(initialFit);
   const [fitOpen, setFitOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
@@ -764,6 +770,12 @@ export default function App() {
   // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
   useEffect(() => {
     if (hasTossAccount) return;
+    const measure = readMeasureLink(window.location.search);
+    if (measure) {
+      setCheckedByFacility(measure.byFacility);
+      setCheckPlace(measure.place);
+      return;
+    }
     const shared = readSharedTrip(window.location.search);
     if (!shared) return;
     const next = { ...request, ...shared, details: [] };
@@ -1481,7 +1493,11 @@ export default function App() {
           place={checkPlace}
           today={todayString()}
           token={authSession?.token}
-          onClose={() => setCheckPlace(null)}
+          byFacility={checkedByFacility}
+          onClose={() => {
+            setCheckPlace(null);
+            setCheckedByFacility(false);
+          }}
         />
       )}
 

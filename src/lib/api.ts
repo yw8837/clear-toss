@@ -2,6 +2,9 @@ import type {
   Coverage,
   FieldCheckDraft,
   FieldCheckReceipt,
+  FieldCheckStatus,
+  Place,
+  ReportProgram,
   RecommendationResponse,
   ReportDraft,
   ReportReceipt,
@@ -11,7 +14,7 @@ import type {
   TripResult,
 } from "../types";
 import { readVisitSource } from "./entry";
-import { loadSavedRoutes, saveSavedRoutes } from "./storage";
+import { loadSavedRoutes, reporterKey, saveSavedRoutes } from "./storage";
 
 const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
 const apiBaseUrl = rawApiBaseUrl.replace(/\/$/, "");
@@ -602,6 +605,7 @@ export async function submitFieldCheck(
   form.set("checkedOn", draft.checkedOn);
   form.set("measurements", JSON.stringify(draft.measurements));
   form.set("note", draft.note.trim());
+  form.set("reporterKey", reporterKey());
   photos.slice(0, REPORT_PHOTO_LIMIT).forEach((photo) => {
     form.append("photos", photo, photo.name);
   });
@@ -645,13 +649,7 @@ export async function submitFieldCheck(
 
 /** 서버(backend/app/usage.py)와 같은 이름을 쓴다. */
 export type UsageEvent =
-  | "visit"
-  | "result"
-  | "fit"
-  | "save"
-  | "share"
-  | "report"
-  | "field_check";
+  "visit" | "result" | "fit" | "save" | "share" | "report" | "field_check";
 
 const counted = new Set<UsageEvent>();
 
@@ -671,3 +669,31 @@ export function countUsage(event: UsageEvent) {
     keepalive: true,
   }).catch(() => undefined);
 }
+
+async function readData<T>(path: string): Promise<T | null> {
+  if (!apiBaseUrl) return null;
+  try {
+    const response = await fetch(`${apiBaseUrl}${path}`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(20000),
+    });
+    return response.ok ? ((await response.json()).data as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 리워드 조건. 알 수 없으면 null이고, 그때는 리워드를 말하지 않는다. */
+export const loadReportProgram = () =>
+  readData<ReportProgram>("/api/v1/report-program");
+
+export const loadFieldCheckStatus = (receiptNo: string) =>
+  readData<FieldCheckStatus>(
+    `/api/v1/field-checks/${encodeURIComponent(receiptNo)}`,
+  );
+
+/** 영어 찾기 화면의 목록. 휠체어 치수는 보내지 않고 화면에서 비교한다. */
+export const loadPlaces = (city: string, category: string) =>
+  readData<{ total: number; places: Place[] }>(
+    `/api/v1/places?city=${encodeURIComponent(city)}&category=${encodeURIComponent(category)}`,
+  );

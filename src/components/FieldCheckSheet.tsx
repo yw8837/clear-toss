@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { submitFieldCheck } from "../lib/api";
+import { useEffect, useState } from "react";
+import { loadReportProgram, submitFieldCheck } from "../lib/api";
 import {
   MEASURE_GROUPS,
   MEASURE_ITEMS,
   type MeasureItem,
 } from "../lib/measurements";
-import type { FieldCheckReceipt, Place } from "../types";
+import { addMyReport } from "../lib/storage";
+import type { FieldCheckReceipt, Place, ReportProgram } from "../types";
 import PhotoPicker from "./PhotoPicker";
 import Sheet from "./Sheet";
 
@@ -13,6 +14,8 @@ interface Props {
   place: Place;
   today: string;
   token?: string;
+  /** 시설 관리 페이지에서 들어온 경우. 확인한 사람을 시설로 먼저 골라 둔다. */
+  byFacility?: boolean;
   onClose: () => void;
 }
 
@@ -22,10 +25,11 @@ export default function FieldCheckSheet({
   place,
   today,
   token,
+  byFacility = false,
   onClose,
 }: Props) {
   const [contributor, setContributor] = useState<"visitor" | "facility">(
-    "visitor",
+    byFacility ? "facility" : "visitor",
   );
   const [checkedOn, setCheckedOn] = useState(today);
   const [values, setValues] = useState<Values>({});
@@ -34,6 +38,20 @@ export default function FieldCheckSheet({
   const [photos, setPhotos] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [program, setProgram] = useState<ReportProgram | null>(null);
+  useEffect(() => {
+    let open = true;
+    void loadReportProgram().then((found) => {
+      if (open) setProgram(found);
+    });
+    return () => {
+      open = false;
+    };
+  }, []);
+  const reward =
+    contributor === "visitor" && place.콘텐츠ID && program?.rewardWon
+      ? program
+      : null;
   const [receipt, setReceipt] = useState<FieldCheckReceipt | null>(null);
 
   function setValue(key: string, value: string | boolean | undefined) {
@@ -76,21 +94,21 @@ export default function FieldCheckSheet({
     setSending(true);
     setError("");
     try {
-      setReceipt(
-        await submitFieldCheck(
-          {
-            placeName: place.이름,
-            address: place.주소 ?? "",
-            contentId: place.콘텐츠ID ?? "",
-            contributor,
-            checkedOn,
-            measurements,
-            note,
-          },
-          photos,
-          token,
-        ),
+      const saved = await submitFieldCheck(
+        {
+          placeName: place.이름,
+          address: place.주소 ?? "",
+          contentId: place.콘텐츠ID ?? "",
+          contributor,
+          checkedOn,
+          measurements,
+          note,
+        },
+        photos,
+        token,
       );
+      addMyReport({ receiptNo: saved.receiptNo, placeName: place.이름 });
+      setReceipt(saved);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "보내지 못했어요.");
     } finally {
@@ -172,6 +190,7 @@ export default function FieldCheckSheet({
             <span>접수 번호</span>
             <b>{receipt.receiptNo}</b>
           </div>
+          <p>확인이 끝났는지는 내 정보의 "내가 보낸 제보"에서 볼 수 있어요.</p>
           <button type="button" className="main-cta" onClick={onClose}>
             확인 <span aria-hidden="true">→</span>
           </button>
@@ -184,6 +203,18 @@ export default function FieldCheckSheet({
             <br />
             아는 것만 적어 주세요. 모르는 항목은 비워 두면 돼요.
           </p>
+          {reward && (
+            <div className="reward-note">
+              <b>검수를 통과하면 {reward.rewardWon.toLocaleString()}원</b>
+              <p>
+                아래 {MEASURE_ITEMS.filter((item) => item.core).length}가지를
+                모두 확인하고, 줄자 눈금이 보이는 사진을 {reward.minPhotos}장
+                이상 올려 주세요. 갈 수 있는 곳이든 아니든 금액은 같아요. 한
+                곳에 {reward.perPlace}명까지, 한 달에 {reward.perMonth}건까지
+                받을 수 있어요.
+              </p>
+            </div>
+          )}
 
           <fieldset className="chip-field">
             <legend>누가 확인했나요?</legend>

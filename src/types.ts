@@ -68,6 +68,8 @@ export interface MeasuredValue {
   확인일: string;
   확인자: Contributor;
   오래됨?: boolean;
+  /** 서로 다른 두 사람의 값이 맞는지. 어긋나면 비교에 쓰지 않는다. */
+  확인정도?: 'confirmed' | 'single' | 'conflict';
 }
 
 export interface Place {
@@ -164,6 +166,23 @@ export interface FieldCheckReceipt {
   receiptNo: string;
   itemCount: number;
   photosStored: number;
+}
+
+/** 제보 리워드 조건. 0원이면 운영하지 않는다. */
+export interface ReportProgram {
+  rewardWon: number;
+  perPlace: number;
+  perMonth: number;
+  minPhotos: number;
+}
+
+export interface FieldCheckStatus {
+  receiptNo: string;
+  status: 'pending' | 'approved' | 'rejected';
+  placeName: string;
+  reviewerNote: string | null;
+  rewardWon: number;
+  rewardPaid: boolean;
 }
 
 export interface ReportReceipt {

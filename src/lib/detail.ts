@@ -82,7 +82,7 @@ export function matchedDetails(
   return details.filter((detail) => {
     // 현장에서 확인한 값이 있으면 공공데이터 문장보다 먼저 믿는다.
     const checked = measured[DETAIL_MEASURE[detail]];
-    if (checked) return checked.값 === true;
+    if (checked) return checked.값 === true && checked.확인정도 !== "conflict";
     return DETAIL_KEYWORDS[detail].some((word) => text.includes(word.toLowerCase()));
   });
 }

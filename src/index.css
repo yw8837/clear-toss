@@ -53,3 +53,29 @@ input:focus-visible {
 a {
   color: inherit;
 }
+
+.reward-note {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #e8f3ff;
+}
+.reward-note p {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+.my-reports ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-reports li {
+  padding: 12px 0;
+  border-top: 1px solid #d1d6db;
+}
+.my-reports p {
+  margin: 2px 0;
+}
+.my-reports small {
+  color: #4e5968;
+}

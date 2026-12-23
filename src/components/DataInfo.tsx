@@ -7,6 +7,7 @@
 import type { AppSettings } from "../lib/storage";
 import { hasFitProfile, type FitProfile } from "../lib/fit";
 import { hasTossAccount } from "../lib/platform";
+import MyReports from "./MyReports";
 import FitProfileEditor from "./FitProfileEditor";
 
 interface Props {
@@ -153,6 +154,8 @@ export default function DataInfo({
           </button>
         )}
       </section>
+
+      <MyReports />
 
       <section className="saved-section" aria-labelledby="saved-title">
         <div className="section-heading-row">

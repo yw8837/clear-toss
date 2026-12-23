@@ -150,3 +150,38 @@ test("안 맞는 곳만 뒤로 보내고 모르는 곳은 그 앞에 둔다", ()
     [2, 1, 0, 0],
   );
 });
+
+test("영어로도 같은 판정을 하고 두 단위를 함께 쓴다", () => {
+  const me = { ...EMPTY_FIT, widthCm: 65, maxStepCm: 2, needToilet: true };
+  const spot = {
+    ...place({ entrance_door_width: m(80), entrance_step: m(12) }),
+    시설상태: [
+      {
+        항목: "restroom",
+        이름: "화장실",
+        내용: "화장실 있음",
+        상태: "available",
+      },
+    ],
+  };
+  const korean = checkFit(spot, me);
+  const english = checkFit(spot, me, false, "en");
+  assert.deepEqual(
+    english.items.map((item) => item.state),
+    korean.items.map((item) => item.state),
+  );
+  assert.match(english.items[0].reason, /12 cm \(4\.7 in\)/);
+  const mixed = english.items.map((item) => `${item.label} ${item.reason}`);
+  assert.doesNotMatch(mixed.join(" "), /[가-힣]/);
+  assert.equal(english.items[2].original, "화장실 있음");
+});
+
+test("사람마다 값이 다르면 맞음도 안 맞음도 아니다", () => {
+  const me = { ...EMPTY_FIT, maxStepCm: 2 };
+  for (const step of [0, 9]) {
+    const spot = place({
+      entrance_step: { ...m(step), 확인정도: "conflict" },
+    });
+    assert.equal(checkFit(spot, me).state, "unknown");
+  }
+});

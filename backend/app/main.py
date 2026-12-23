@@ -17,9 +17,10 @@ from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import legal, place_pages, user_store
+from . import legal, place_pages, rewards, user_store
 from .field_store import attach_field_checks, build_field_check, find_field_check, save_field_check
 from .measurements import STANDARD, MeasurementError
 from .report_store import find_report, save_report
@@ -109,7 +110,9 @@ class TossUnlinkBody(BaseModel):
 async def add_security_headers(request: Request, call_next) -> Response:
     response = await call_next(request)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
-    response.headers.setdefault('X-Frame-Options', 'DENY')
+    # 시설 홈페이지에 붙이는 안내만 다른 사이트 안에서 열린다.
+    if 'frame-ancestors *' not in response.headers.get('Content-Security-Policy', ''):
+        response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     if request.url.path in {'/terms', '/privacy'}:
@@ -752,10 +755,33 @@ async def count_usage(request: Request, body: UsageBody) -> Response:
     return Response(status_code=204)
 
 
+@app.get('/api/v1/places')
+async def read_places(
+    request: Request,
+    city: str = Query(..., max_length=20),
+    category: str = Query('관광지', max_length=20),
+) -> Response:
+    """시도와 종류로 고른 장소 목록. 휠체어 치수 같은 개인 조건은 받지 않는다."""
+    await _enforce_rate_limit(request)
+    if city not in place_pages.SIDO_BY_SLUG or category not in place_pages.CATEGORY_ORDER:
+        raise HTTPException(status_code=422, detail='지역이나 종류가 올바르지 않아요.')
+    try:
+        data = await asyncio.to_thread(place_pages.list_places, city, category)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 장소를 불러오지 못했어요.') from exc
+    return JSONResponse({'data': data}, headers={'Cache-Control': 'public, max-age=600'})
+
+
 @app.get('/api/v1/measurement-standard')
 def measurement_standard() -> dict[str, Any]:
     """현장에서 무엇을 어떤 단위로 재는지 공개한다. 다른 기관도 같은 기준을 쓸 수 있다."""
     return {'data': STANDARD}
+
+
+@app.get('/api/v1/report-program')
+def report_program() -> dict[str, Any]:
+    """제보 리워드 금액과 조건. 0원이면 리워드를 운영하지 않는다."""
+    return {'data': rewards.program()}
 
 
 @app.post('/api/v1/field-checks')
@@ -768,6 +794,7 @@ async def create_field_check(
     measurements: str = Form(..., max_length=4000),
     contentId: str = Form('', max_length=20),
     note: str = Form('', max_length=400),
+    reporterKey: str = Form('', max_length=40),
     photos: list[UploadFile] = File(default=[]),
 ) -> dict[str, Any]:
     """현장에서 직접 잰 값을 접수한다. 검수 전에는 공개하지 않는다."""
@@ -789,6 +816,7 @@ async def create_field_check(
         record = build_field_check(
             place_name=placeName, address=address, content_id=contentId, contributor=contributor,
             checked_on=checkedOn, measurements=measurements, note=note, photos=payloads, user_key=user_key,
+            reporter_key=reporterKey,
         )
     except (ReportError, MeasurementError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

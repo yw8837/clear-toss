@@ -110,9 +110,9 @@ def test_with_database() -> None:
         return
     conn = place_pages._db_conn()
     with conn, conn.cursor() as cur:
-        for name in ("001_accessibility_places.sql", "002_field_checks.sql", "004_usage_daily.sql", "004_usage_daily.sql"):
+        for name in ("001_accessibility_places.sql", "002_field_checks.sql", "005_field_check_rewards.sql", "004_usage_daily.sql", "004_usage_daily.sql"):
             cur.execute((BACKEND / "sql" / name).read_text(encoding="utf-8"))
-        cur.execute("delete from usage_daily; delete from accessibility_places")
+        cur.execute("delete from usage_daily; delete from accessibility_places; delete from field_checks")
         for cid, title, address, access in (("7", "시험관", "부산광역시 영도구 1", '{"restroom": "장애인 화장실 있음"}'),
                                             ("8", "빈 곳", "부산광역시 영도구 2", "{}")):
             cur.execute("insert into accessibility_places (content_id, content_type_id, category, title, title_normalized, "
@@ -133,6 +133,22 @@ def test_with_database() -> None:
     assert "Busan (1)" in client.get("/en/region").text and "시험관" in client.get("/en/region/busan").text
     assert client.get("/en/region/tokyo").status_code == 404
     assert any(url.endswith("/en/place/7") for url in locations)
+    manage = client.get("/place/7/manage")
+    assert "noindex" in manage.text and "measure=7" in manage.text and "by=facility" in manage.text and "&lt;iframe" in manage.text
+    assert manage.headers["x-frame-options"] == "DENY" and manage.headers["cache-control"] == "no-store"
+    for path, text in (("/embed/place/7", "아직 몰라요"), ("/en/embed/place/7", "Not measured yet")):
+        embed = client.get(path)
+        assert embed.status_code == 200 and text in embed.text
+        assert "frame-ancestors *" in embed.headers["content-security-policy"] and "x-frame-options" not in embed.headers
+    assert client.get("/embed/place/999").headers["x-frame-options"] == "DENY"
+    assert client.get("/place/999/manage").status_code == 404
+    listed = client.get("/api/v1/places", params={"city": "busan", "category": "관광지"})
+    assert listed.json()["data"]["total"] == 1 and listed.json()["data"]["places"][0]["시설상태"]
+    assert client.get("/api/v1/places", params={"city": "seoul"}).json()["data"] == {"total": 0, "places": []}
+    assert client.get("/api/v1/places", params={"city": "tokyo"}).status_code == 422
+    asked = client.get("/report/busan").text
+    assert "아직 아무도 재지 않은 곳" in asked and "measure=7" in asked and "by=facility" not in asked and client.get("/report/tokyo").status_code == 404
+    assert "/report/busan" in client.get("/report").text and "리워드 없이" in client.get("/report").text
     for _ in range(2):
         usage.add_usage("visit", "place")
     usage.add_usage("fit", "place")

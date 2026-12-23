@@ -129,10 +129,7 @@ export function savedRoutesAreAccountCache(): boolean {
   }
 }
 
-export function saveSavedRoutes(
-  routes: SavedRoute[],
-  accountCache = false,
-) {
+export function saveSavedRoutes(routes: SavedRoute[], accountCache = false) {
   try {
     window.localStorage.setItem(
       SAVED_KEY,
@@ -147,7 +144,6 @@ export function saveSavedRoutes(
     // 저장 실패는 화면의 검색 결과를 막지 않는다.
   }
 }
-
 
 const FIT_KEY = "clearroute.fit.v1";
 
@@ -227,5 +223,56 @@ export function saveAppSettings(settings: AppSettings) {
     );
   } catch {
     // 설정 저장에 실패해도 기본 기능은 계속 동작한다.
+  }
+}
+
+const REPORTER_KEY = "clearroute.reporter.v1";
+const REPORTS_KEY = "clearroute.my-reports.v1";
+export interface MyReport {
+  receiptNo: string;
+  placeName: string;
+}
+
+/** 같은 사람의 제보를 두 사람으로 세지 않으려고 기기에서 만드는 무작위 번호. */
+export function reporterKey(): string {
+  try {
+    const saved = localStorage.getItem(REPORTER_KEY);
+    if (saved) return saved;
+    const made = crypto.randomUUID();
+    localStorage.setItem(REPORTER_KEY, made);
+    return made;
+  } catch {
+    return "";
+  }
+}
+
+export function loadMyReports(): MyReport[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem(REPORTS_KEY) ?? "[]",
+    );
+    return Array.isArray(parsed)
+      ? parsed
+          .filter(
+            (item): item is MyReport =>
+              isRecord(item) &&
+              typeof item.receiptNo === "string" &&
+              typeof item.placeName === "string",
+          )
+          .slice(0, 20)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addMyReport(report: MyReport): void {
+  try {
+    localStorage.setItem(
+      REPORTS_KEY,
+      JSON.stringify([report, ...loadMyReports()].slice(0, 20)),
+    );
+  } catch {
+    // 저장이 막힌 기기에서도 접수 번호는 화면에 보인다.
   }
 }

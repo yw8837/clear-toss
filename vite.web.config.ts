@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const web = (name: string) =>
-  fileURLToPath(new URL(`./src/web/${name}`, import.meta.url));
+const path = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+const web = (name: string) => path(`./src/web/${name}`);
 
 /** 토스용 index.html을 웹에 맞게 바꾼다. 웹에서는 화면 확대를 막지 않는다. */
 function webHtml(): Plugin {
@@ -13,8 +13,10 @@ function webHtml(): Plugin {
     name: "clearroute-web-html",
     transformIndexHtml: {
       order: "pre",
-      handler: (html) =>
-        html
+      handler: (html, { filename }) => {
+        // 영어 찾기 화면은 처음부터 웹용이라 바꾸지 않는다.
+        if (filename.endsWith("find.html")) return html;
+        return html
           .replace(", maximum-scale=1.0, user-scalable=no", "")
           .replaceAll("클리어루트 · 장벽 없는 여행 도우미", "스텝프리 트립 · 턱과 계단을 미리 확인하는 여행")
           .replace("/src/main.tsx", "/src/web/main.tsx")
@@ -26,7 +28,8 @@ function webHtml(): Plugin {
     <meta property="og:title" content="스텝프리 트립 · 턱과 계단을 미리 확인하는 여행" />
     <meta property="og:description" content="내가 갈 여행지, 얼마나 편한지 미리 알아봐요." />
   </head>`,
-          ),
+          );
+      },
     },
   };
 }
@@ -42,7 +45,10 @@ export default defineConfig({
     },
   },
   // 토스용 index.html을 훑다가 토스 패키지를 미리 묶지 않도록 시작 파일을 정해 둔다.
-  optimizeDeps: { entries: ["src/web/main.tsx"] },
+  optimizeDeps: { entries: ["src/web/main.tsx", "src/web/find.tsx"] },
   cacheDir: "node_modules/.vite-web",
-  build: { outDir: "dist-web" },
+  build: {
+    outDir: "dist-web",
+    rollupOptions: { input: [path("./index.html"), path("./en/find.html")] },
+  },
 });

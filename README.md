@@ -45,6 +45,10 @@
 | 웹 버전 | `npm run dev:web`, `npm run build:web`(결과 `dist-web/`). 토스 없이 동작하고 공유 링크로 같은 결과를 연다 |
 | 장소·지역 페이지 | `/place/{id}`, `/region/{시도}/{시군구}`를 서버가 HTML로 만들어 검색에 잡히게 한다. `backend/app/place_pages.py`, 사이트맵은 `/sitemap.xml` |
 | 영어 페이지 | `/en/place/{id}`, `/en/region/{busan 등}`. 잰 값은 cm와 inch로, 공공데이터는 한국어 원문과 영어 상태를 함께 표시 |
+| 영어 찾기 | `/en/find`. 도시와 종류를 고르고 cm나 inch로 적은 치수를 화면에서 비교한다. 치수는 서버로 보내지 않는다 |
+| 제보와 리워드 | `/report`에서 재야 할 곳을 고른다. 두 사람의 값이 맞으면 확인 완료, 어긋나면 모름. 리워드는 `REPORT_REWARD_WON`과 `REPORT_REWARD_BUDGET_WON`을 정해야 켜지며 송금은 하지 않는다 |
+| 시설용 화면 | `/place/{id}/manage`에서 빠진 항목 확인, 측정값 보내기, 홈페이지에 붙일 코드(`/embed/place/{id}`) 복사 |
+| 지역 검증 보고서 | `python backend/scripts/region_report.py 부산광역시 영도구 --out report.html`. 공개하지 않고 의뢰한 기관에만 준다 |
 | 이용 단계 합계 | 방문·결과·저장·제보 등을 날짜별 합계로만 센다. 사람을 구분하는 값은 저장하지 않는다. `python backend/scripts/usage_report.py` |
 | 이름 | 웹과 영어 페이지는 스텝프리 트립(StepFree Trip), 토스 앱은 콘솔 등록 이름인 클리어루트. 코드에서는 `platform.ts`의 `APP_NAME` |
 | 변경분 갱신 | `sync_accessibility.py --changed-since auto`. `.github/workflows/sync-accessibility.yml`이 매일 실행하며 `SYNC_ENABLED` 변수로 켠다 |
