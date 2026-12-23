@@ -1,3 +1,6 @@
+import { legalUrl } from "../lib/api";
+import { hasTossAccount } from "../lib/platform";
+
 const SOURCES = [
   {
     name: "한국관광공사 무장애 여행정보",
@@ -66,7 +69,14 @@ export default function DataSources({ onReport }: Props) {
       </button>
 
       <p className="data-foot">
-        문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요.
+        {hasTossAccount ? (
+          "문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요."
+        ) : (
+          <>
+            문의처와 운영자 정보는 <a href={legalUrl("terms")}>이용약관</a>과{" "}
+            <a href={legalUrl("privacy")}>개인정보 처리방침</a>에 있어요.
+          </>
+        )}
         <br />
         클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
       </p>

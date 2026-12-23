@@ -23,6 +23,8 @@ const ITEM_LABEL: Record<FitState, string> = {
 export function FitPanel({ result }: { result: FitResult }) {
   if (!result.items.length) return null;
   const copy = FIT_COPY[result.state];
+  const known = result.items.filter((item) => !item.noInfo);
+  const unknown = result.items.filter((item) => item.noInfo);
   return (
     <section
       className={`fit-panel ${result.state}`}
@@ -32,7 +34,7 @@ export function FitPanel({ result }: { result: FitResult }) {
         <b aria-hidden="true">{copy.symbol}</b> {copy.text}
       </p>
       <ul>
-        {result.items.map((item) => (
+        {known.map((item) => (
           <li key={item.label}>
             <span className={`fit-tag ${item.state}`}>
               {ITEM_LABEL[item.state]}
@@ -42,6 +44,12 @@ export function FitPanel({ result }: { result: FitResult }) {
             </span>
           </li>
         ))}
+        {unknown.length > 0 && (
+          <li>
+            <span className="fit-tag unknown">{ITEM_LABEL.unknown}</span>
+            <span>{unknown.map((item) => item.label).join(", ")}</span>
+          </li>
+        )}
       </ul>
     </section>
   );

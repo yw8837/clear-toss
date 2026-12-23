@@ -21,8 +21,9 @@ import {
   hasFitProfile,
   type FitProfile,
 } from "./lib/fit";
-import { resolveEntryPath } from "./lib/entry";
+import { readSharedTrip, resolveEntryPath, sharedTripPath } from "./lib/entry";
 import {
+  hasTossAccount,
   openExternal,
   readInitialSchemeUrl,
   requestAlertAgreement,
@@ -423,9 +424,6 @@ export default function App() {
 
   async function saveRoute() {
     if (!trip || isSaved || saving) return;
-    const session = authSession ?? (await connectTossAccount("save"));
-    if (!session) return;
-
     const item: SavedRoute = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -433,6 +431,16 @@ export default function App() {
       result: trip,
       alerts: { weather: false, place: false, agreed: false },
     };
+    if (!hasTossAccount) {
+      const next = [item, ...saved].slice(0, 20);
+      setSaved(next);
+      saveSavedRoutes(next);
+      setMessage("이 기기에 저장했어요. 내 정보에서 다시 볼 수 있어요.");
+      return;
+    }
+    const session = authSession ?? (await connectTossAccount("save"));
+    if (!session) return;
+
     setSaving(true);
     setError("");
     try {
@@ -498,17 +506,22 @@ export default function App() {
     }
   }
 
+  /** 토스 버전은 연결 전 지도 보기를 두 번까지 허용한다. 웹 버전은 제한이 없다. */
+  async function canOpenMap(): Promise<boolean> {
+    if (!hasTossAccount || authSession) return true;
+    if (readMapOpenCount() >= 2) {
+      return (await connectTossAccount("map")) !== null;
+    }
+    recordMapOpen();
+    return true;
+  }
+
   async function openPlaceMap(place: (typeof places)[number]) {
     const x = place.좌표?.x;
     const y = place.좌표?.y;
     if (!x || !y) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(`${place.이름} ${place.주소 ?? ""}`.trim())}`
@@ -520,12 +533,7 @@ export default function App() {
     const keyword = `${region} 숙소`.trim();
     if (!region) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
@@ -537,12 +545,7 @@ export default function App() {
     const keyword = region.trim();
     if (!keyword) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
@@ -625,6 +628,7 @@ export default function App() {
       await shareText(
         `${trip.지역} 방문 전 확인`,
         `${trip.지역} · ${NEED_LABEL[request.needs]}\n${lines}`,
+        sharedTripPath(searchedQuery || trip.지역, request.needs),
       );
       setMessage("확인한 정보를 공유했어요.");
     } catch {
@@ -747,6 +751,19 @@ export default function App() {
     return () => {
       alive = false;
     };
+  }, []);
+
+  // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
+  useEffect(() => {
+    if (hasTossAccount) return;
+    const shared = readSharedTrip(window.location.search);
+    if (!shared) return;
+    const next = { ...request, ...shared, details: [] };
+    setRequest(next);
+    setTab("check");
+    void runSearch(next);
+    // 처음 열 때 한 번만 실행한다. 이후 조건을 바꿔도 링크의 조건으로 되돌리지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function openTab(nextTab: Tab) {

@@ -1,0 +1,46 @@
+// 토스 없이 도는 웹 버전. 화면과 서버 호출은 토스 앱과 같은 코드를 쓴다.
+//   개발: npm run dev:web      빌드: npm run build:web  (결과 dist-web/)
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
+
+const web = (name: string) =>
+  fileURLToPath(new URL(`./src/web/${name}`, import.meta.url));
+
+/** 토스용 index.html을 웹에 맞게 바꾼다. 웹에서는 화면 확대를 막지 않는다. */
+function webHtml(): Plugin {
+  return {
+    name: "clearroute-web-html",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) =>
+        html
+          .replace(", maximum-scale=1.0, user-scalable=no", "")
+          .replace("/src/main.tsx", "/src/web/main.tsx")
+          .replace(
+            "</head>",
+            `  <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="클리어루트 · 장벽 없는 여행 도우미" />
+    <meta property="og:description" content="내가 갈 여행지, 얼마나 편한지 미리 알아봐요." />
+  </head>`,
+          ),
+    },
+  };
+}
+
+export default defineConfig({
+  mode: "web",
+  plugins: [webHtml(), react()],
+  define: { "import.meta.env.VITE_TARGET": JSON.stringify("web") },
+  resolve: {
+    alias: {
+      "@toss/tds-mobile": web("tds-mobile.tsx"),
+      "@apps-in-toss/web-framework": web("toss-sdk.ts"),
+    },
+  },
+  // 토스용 index.html을 훑다가 토스 패키지를 미리 묶지 않도록 시작 파일을 정해 둔다.
+  optimizeDeps: { entries: ["src/web/main.tsx"] },
+  cacheDir: "node_modules/.vite-web",
+  build: { outDir: "dist-web" },
+});

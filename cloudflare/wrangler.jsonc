@@ -19,7 +19,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClearRouteApi"] }],
   "vars": {
-    "CORS_ALLOW_ORIGINS": "https://clearroute.web.tossmini.com,https://clearroute.private-web.tossmini.com,https://apps-in-toss.toss.im",
+    "CORS_ALLOW_ORIGINS": "https://clearroute.web.tossmini.com,https://clearroute.private-web.tossmini.com,https://apps-in-toss.toss.im,https://clearroute-web.bsfire1237.workers.dev",
     "ENABLE_API_DOCS": "false",
     "WARMUP_ON_START": "0",
     "UPSTREAM_CONCURRENCY": "4",

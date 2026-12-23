@@ -1,3 +1,5 @@
+import { NEEDS_OPTIONS, type Need } from "../types";
+
 /** 진입 경로를 해석해 첫 화면을 정한다.
  *
  * 앱인토스 콘솔의 주요 기능은 `intoss://clearroute/{경로}` 주소로 등록한다.
@@ -71,4 +73,20 @@ export function resolveEntryPath(schemeUrl?: string | null): EntryPath | null {
   if (fromQuery) return fromQuery;
 
   return parseEntryPath(pathname);
+}
+
+/** 공유 링크에 담는 값은 가는 곳과 조건뿐이다. 출발 장소와 내 조건 치수는 넣지 않는다. */
+export function sharedTripPath(region: string, needs: Need): string {
+  return `/?${new URLSearchParams({ region, needs })}`;
+}
+
+/** 공유 링크로 들어왔으면 가는 곳과 조건을 돌려준다. */
+export function readSharedTrip(
+  search: string,
+): { region: string; needs: Need } | null {
+  const params = new URLSearchParams(search);
+  const region = (params.get("region") ?? "").trim();
+  const needs = params.get("needs") as Need;
+  if (region.length < 2 || region.length > 80) return null;
+  return NEEDS_OPTIONS.includes(needs) ? { region, needs } : null;
 }

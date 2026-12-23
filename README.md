@@ -35,6 +35,18 @@
 | 설정      | 기본 지도 앱, 기본 알림, 저장별 알림, 이 기기 연결 해제                          |
 | 개인정보  | 토스 필수 이름 항목은 즉시 폐기하고 앱별 `userKey`와 저장 여행만 보관            |
 
+## 현장 검증과 내 조건 맞춤
+
+| 기능 | 동작 |
+| --- | --- |
+| 내 조건 맞춤 | 휠체어·유모차 폭, 넘을 수 있는 턱 등을 적으면 장소마다 맞음·주의·안 맞음·모름을 근거와 함께 표시. 값은 기기에만 저장 |
+| 직접 잰 정보 | 측정 표준 32항목으로 접수, 검수한 기록만 공개, 확인한 사람과 날짜 표시 |
+| 주의 문장 | 공공데이터의 '출입 어려움' 같은 문장을 좋은 정보로 세지 않고 따로 표시 |
+| 웹 버전 | `npm run dev:web`, `npm run build:web`(결과 `dist-web/`). 토스 없이 동작하고 공유 링크로 같은 결과를 연다 |
+| 변경분 갱신 | `sync_accessibility.py --changed-since auto`. `.github/workflows/sync-accessibility.yml`이 매일 실행하며 `SYNC_ENABLED` 변수로 켠다 |
+
+설계와 운영 순서는 [한국형 휠더월드 1차 구현](docs/superpowers/specs/2026-12-23-korean-wheel-the-world-design.md)에 있습니다.
+
 ## 기술 구성
 
 프런트엔드는 React 18, TypeScript, Vite, 앱인토스 WebView SDK 3.0.3으로 구성합니다. 빌드는 Node.js 24 이상과 `npm ci`를 사용합니다. FastAPI는 Cloudflare Container에서 실행하고 기존 Supabase PostgreSQL을 유지합니다. 알림 작업 코드는 보존하지만 현재 `messagingEnabled=false`이며 이번 이전에서 예약 발송을 새로 활성화하지 않았습니다.
@@ -79,7 +91,8 @@ uvicorn app.main:app --reload --port 8000
 ```bash
 npm run lint
 npm run typecheck
-node --test scripts/api-network.test.mjs
+node --test scripts/api-network.test.mjs scripts/fit.test.mjs
+for f in backend/tests/test_*.py; do python3 "$f"; done
 node --test cloudflare/test/gateway.test.mjs
 python3 -m compileall -q backend/app backend/legacy backend/scripts
 python3 backend/scripts/test_auth_saved_api.py

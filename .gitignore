@@ -16,3 +16,4 @@ shots_store/
 .wrangler/
 .dev.vars
 .dev.vars.*
+dist-web/

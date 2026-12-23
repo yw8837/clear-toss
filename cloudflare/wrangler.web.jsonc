@@ -1,0 +1,13 @@
+{
+  // 웹 화면만 올리는 별도 Worker. 운영 API(wrangler.jsonc)와 따로 배포해 서로 영향을 주지 않는다.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "clearroute-web",
+  "account_id": "af385f37874c9f51f2c40c35c9a92986",
+  "compatibility_date": "2026-09-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../dist-web",
+    "not_found_handling": "single-page-application"
+  }
+}

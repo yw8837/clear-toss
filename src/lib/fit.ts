@@ -44,6 +44,8 @@ export interface FitItem {
   label: string;
   state: FitState;
   reason: string;
+  /** 알려진 내용이 전혀 없는 항목. 화면에서는 이름만 한 줄로 모은다. */
+  noInfo?: true;
 }
 
 export interface FitResult {
@@ -150,12 +152,16 @@ export function checkFit(
     ) {
       return { state: "fit", reason: `공공데이터: ${exit.내용}` };
     }
-    return {
-      state: "unknown",
-      reason: exit
-        ? `턱 높이는 몰라요 · 공공데이터: ${exit.내용}`
-        : "턱 높이를 아직 재지 않았어요",
-    };
+    return exit
+      ? {
+          state: "unknown",
+          reason: `턱 높이는 몰라요 · 공공데이터: ${exit.내용}`,
+        }
+      : {
+          state: "unknown",
+          reason: "턱 높이를 아직 재지 않았어요",
+          noInfo: true,
+        };
   }
 
   function gap(
@@ -183,7 +189,11 @@ export function checkFit(
       return size === null ? [] : [{ label, key, size }];
     });
     if (!spots.length) {
-      return { state: "unknown", reason: "출입문 폭을 아직 재지 않았어요" };
+      return {
+        state: "unknown",
+        reason: "출입문 폭을 아직 재지 않았어요",
+        noInfo: true,
+      };
     }
     const narrow = spots.reduce((a, b) => (b.size < a.size ? b : a));
     const part = fresh(gap(narrow.label, narrow.size, width), narrow.key);
@@ -216,7 +226,7 @@ export function checkFit(
     };
     return fact
       ? { state: states[fact.상태], reason: `공공데이터: ${fact.내용}` }
-      : { state: "unknown", reason: "정보가 없어요" };
+      : { state: "unknown", reason: "정보가 없어요", noInfo: true };
   }
 
   function toiletPart(): Omit<FitItem, "label"> {
@@ -258,7 +268,11 @@ export function checkFit(
   function bedPart(seat: number): Omit<FitItem, "label"> {
     const bed = number("bed_height");
     if (bed === null) {
-      return { state: "unknown", reason: "침대 높이를 아직 재지 않았어요" };
+      return {
+        state: "unknown",
+        reason: "침대 높이를 아직 재지 않았어요",
+        noInfo: true,
+      };
     }
     const diff = Math.round(Math.abs(bed - seat) * 10) / 10;
     return fresh(

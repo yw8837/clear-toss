@@ -17,6 +17,9 @@ const apiBaseUrl = rawApiBaseUrl.replace(/\/$/, "");
 const demoAllowed =
   import.meta.env.DEV || import.meta.env.VITE_ALLOW_DEMO === "true";
 
+/** 이용약관과 개인정보 처리방침은 서버가 보여준다. */
+export const legalUrl = (page: "terms" | "privacy") => `${apiBaseUrl}/${page}`;
+
 function validateApiBaseUrl() {
   if (!apiBaseUrl) {
     if (!demoAllowed) {
@@ -53,17 +56,13 @@ const demoData: TripResult = {
       검증항목수: 3,
       검증: "공공데이터 예시",
       시설상태: [
-        { 항목: "restroom", 이름: "장애인 화장실", 내용: "있음", 상태: "available" },
-        { 항목: "elevator", 이름: "엘리베이터", 내용: "있음", 상태: "available" },
+        {
+          항목: "restroom",
+          이름: "장애인 화장실",
+          내용: "있음",
+          상태: "available",
+        },
       ],
-      실측: {
-        entrance_step: { 값: 0, 확인일: "2026-12-10", 확인자: "surveyor" },
-        entrance_door_width: { 값: 120, 확인일: "2026-12-10", 확인자: "surveyor" },
-        toilet_accessible: { 값: true, 확인일: "2026-12-10", 확인자: "surveyor" },
-        toilet_door_width: { 값: 90, 확인일: "2026-12-10", 확인자: "surveyor" },
-        elevator: { 값: true, 확인일: "2026-12-10", 확인자: "surveyor" },
-      },
-      실측_확인일: "2026-12-10",
       좌표: { x: "126.9726", y: "37.5562" },
       허브_km: 0.6,
       허브_분: 4,
@@ -74,6 +73,14 @@ const demoData: TripResult = {
       안심포인트: ["휠체어 접근", "장애인 주차", "장애인 화장실"],
       검증항목수: 3,
       검증: "공공데이터 예시",
+      시설상태: [
+        {
+          항목: "restroom",
+          이름: "장애인 화장실",
+          내용: "있음",
+          상태: "available",
+        },
+      ],
       좌표: { x: "126.9802", y: "37.5240" },
       허브_km: 4.3,
       허브_분: 15,
@@ -84,13 +91,57 @@ const demoData: TripResult = {
       안심포인트: ["무장애 동선", "휴식 공간", "장애인 화장실"],
       검증항목수: 3,
       검증: "공공데이터 예시",
-      주의사항: ["주출입구 접근: 후문에 턱이 있어 휠체어 출입 어려움"],
       시설상태: [
-        { 항목: "exit", 이름: "주출입구 접근", 내용: "후문에 턱이 있어 휠체어 출입 어려움", 상태: "unavailable" },
-        { 항목: "restroom", 이름: "장애인 화장실", 내용: "있음", 상태: "available" },
+        {
+          항목: "restroom",
+          이름: "장애인 화장실",
+          내용: "있음",
+          상태: "available",
+        },
       ],
       허브_km: 4.8,
       허브_분: 18,
+    },
+    {
+      // 실측과 주의 문장은 실제 장소에 붙이지 않는다. 화면 확인용 가상 장소다.
+      이름: "예시 문화관",
+      주소: "실제 장소가 아닌 화면 예시",
+      안심포인트: ["장애인 화장실", "엘리베이터"],
+      검증항목수: 2,
+      검증: "화면 예시",
+      주의사항: ["대중교통 접근: 정류장에서 오는 길에 경사가 있음"],
+      시설상태: [
+        {
+          항목: "restroom",
+          이름: "장애인 화장실",
+          내용: "있음",
+          상태: "available",
+        },
+        {
+          항목: "elevator",
+          이름: "엘리베이터",
+          내용: "있음",
+          상태: "available",
+        },
+      ],
+      실측: {
+        entrance_step: { 값: 0, 확인일: "2026-12-10", 확인자: "surveyor" },
+        entrance_door_width: {
+          값: 120,
+          확인일: "2026-12-10",
+          확인자: "surveyor",
+        },
+        toilet_accessible: {
+          값: true,
+          확인일: "2026-12-10",
+          확인자: "surveyor",
+        },
+        toilet_door_width: { 값: 90, 확인일: "2026-12-10", 확인자: "surveyor" },
+        elevator: { 값: true, 확인일: "2026-12-10", 확인자: "surveyor" },
+      },
+      실측_확인일: "2026-12-10",
+      허브_km: 5.1,
+      허브_분: 20,
     },
   ],
   추천_숙박: [
@@ -187,7 +238,8 @@ export async function getAuthStatus(): Promise<AuthStatus> {
   const response = await fetch(`${apiBaseUrl}/api/v1/auth/status`, {
     headers: { Accept: "application/json" },
   });
-  if (!response.ok) throw await readError(response, "계정 연결 상태를 확인하지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "계정 연결 상태를 확인하지 못했어요.");
   const payload = await response.json();
   return {
     loginEnabled: payload?.data?.loginEnabled === true,
@@ -211,7 +263,8 @@ export async function exchangeTossLogin(
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ authorizationCode, referrer }),
   });
-  if (!response.ok) throw await readError(response, "토스 계정을 연결하지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "토스 계정을 연결하지 못했어요.");
   const payload = await response.json();
   if (!payload?.data?.sessionToken || !payload?.data?.expiresAt) {
     throw new Error("계정 연결 결과가 올바르지 않아요.");
@@ -221,7 +274,8 @@ export async function exchangeTossLogin(
 
 export async function verifyAuthSession(token: string): Promise<boolean> {
   validateApiBaseUrl();
-  if (!apiBaseUrl && import.meta.env.DEV) return token.startsWith("demo-session-");
+  if (!apiBaseUrl && import.meta.env.DEV)
+    return token.startsWith("demo-session-");
   const response = await fetch(`${apiBaseUrl}/api/v1/auth/session`, {
     headers: authHeaders(token),
   });
@@ -235,7 +289,8 @@ export async function disconnectAuthSession(token: string): Promise<void> {
     method: "DELETE",
     headers: authHeaders(token),
   });
-  if (!response.ok) throw await readError(response, "계정 연결을 해제하지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "계정 연결을 해제하지 못했어요.");
 }
 
 export async function fetchSavedTrips(token: string): Promise<SavedRoute[]> {
@@ -244,7 +299,8 @@ export async function fetchSavedTrips(token: string): Promise<SavedRoute[]> {
   const response = await fetch(`${apiBaseUrl}/api/v1/saved-trips`, {
     headers: authHeaders(token),
   });
-  if (!response.ok) throw await readError(response, "저장한 여행을 불러오지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "저장한 여행을 불러오지 못했어요.");
   const payload = await response.json();
   return Array.isArray(payload?.data) ? (payload.data as SavedRoute[]) : [];
 }
@@ -256,7 +312,10 @@ export async function createSavedTrip(
 ): Promise<SavedRoute> {
   validateApiBaseUrl();
   if (!apiBaseUrl && import.meta.env.DEV) {
-    const saved = [{ ...item, alerts }, ...loadSavedRoutes().filter((row) => row.id !== item.id)].slice(0, 20);
+    const saved = [
+      { ...item, alerts },
+      ...loadSavedRoutes().filter((row) => row.id !== item.id),
+    ].slice(0, 20);
     saveSavedRoutes(saved);
     return saved[0];
   }
@@ -272,22 +331,30 @@ export async function createSavedTrip(
       notificationAgreed: alerts.agreed,
     }),
   });
-  if (!response.ok) throw await readError(response, "여행을 저장하지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "여행을 저장하지 못했어요.");
   const payload = await response.json();
   return payload.data as SavedRoute;
 }
 
-export async function deleteSavedTrip(token: string, id: string): Promise<void> {
+export async function deleteSavedTrip(
+  token: string,
+  id: string,
+): Promise<void> {
   validateApiBaseUrl();
   if (!apiBaseUrl && import.meta.env.DEV) {
     saveSavedRoutes(loadSavedRoutes().filter((item) => item.id !== id));
     return;
   }
-  const response = await fetch(`${apiBaseUrl}/api/v1/saved-trips/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: authHeaders(token),
-  });
-  if (!response.ok) throw await readError(response, "저장한 여행을 지우지 못했어요.");
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/saved-trips/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+      headers: authHeaders(token),
+    },
+  );
+  if (!response.ok)
+    throw await readError(response, "저장한 여행을 지우지 못했어요.");
 }
 
 export async function updateSavedTripAlerts(
@@ -313,7 +380,8 @@ export async function updateSavedTripAlerts(
       body: JSON.stringify(alerts),
     },
   );
-  if (!response.ok) throw await readError(response, "알림 설정을 저장하지 못했어요.");
+  if (!response.ok)
+    throw await readError(response, "알림 설정을 저장하지 못했어요.");
   const payload = await response.json();
   return payload.data as SavedRoute;
 }
@@ -375,7 +443,9 @@ export async function recommendTrip(
       throw new Error("응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
     }
     if (error instanceof TypeError) {
-      throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+      throw new Error(
+        "서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
+      );
     }
     throw error;
   } finally {
@@ -391,7 +461,9 @@ export interface ReportLocation {
 }
 
 /** 제보자가 지도에서 장소를 찾아 선택할 수 있게 한다. */
-export async function searchReportLocations(query: string): Promise<ReportLocation[]> {
+export async function searchReportLocations(
+  query: string,
+): Promise<ReportLocation[]> {
   validateApiBaseUrl();
   const cleanQuery = query.trim();
   if (cleanQuery.length < 2) {
@@ -428,10 +500,14 @@ export async function searchReportLocations(query: string): Promise<ReportLocati
       : [];
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("지도 검색 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+      throw new Error(
+        "지도 검색 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.",
+      );
     }
     if (error instanceof TypeError) {
-      throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+      throw new Error(
+        "서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
+      );
     }
     throw error;
   } finally {
@@ -451,10 +527,7 @@ export async function submitReport(
   if (!apiBaseUrl) {
     // 로컬 미리보기에서는 서버 없이 접수 화면만 확인한다.
     await new Promise((resolve) => window.setTimeout(resolve, 400));
-    const stamp = new Date()
-      .toISOString()
-      .slice(2, 10)
-      .replace(/-/g, "");
+    const stamp = new Date().toISOString().slice(2, 10).replace(/-/g, "");
     return {
       receiptNo: `CR-${stamp}-DEMO01`,
       status: "pending",
@@ -496,7 +569,9 @@ export async function submitReport(
     return payload.data as ReportReceipt;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("제보 전송이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+      throw new Error(
+        "제보 전송이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.",
+      );
     }
     throw error;
   } finally {

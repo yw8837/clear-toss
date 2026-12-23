@@ -34,6 +34,8 @@
 | `apps-in-toss.config.ts`             | 앱인토스 전용 설정                   | 콘솔의 `appName`, 앱 표시명, 아이콘과 일치해야 합니다.              |
 | `docs/`                              | 인수·출시·수익화 문서                | 구현·정책 변경 시 함께 갱신합니다.                                  |
 
+웹 버전은 `vite.web.config.ts`가 토스 패키지를 `src/web/`의 대체 구현으로 바꿔 만든다. 화면을 고치면 `npm run build`와 `npm run build:web`을 모두 확인한다. 현장 측정 항목은 `backend/app/measurement_standard.json` 한 곳에서만 고친다.
+
 앱인토스에 종속되는 코드는 얇은 설정·어댑터 층으로 제한합니다. 그 외의 화면·도메인 모델·REST API는 표준 React/TypeScript/FastAPI로 유지해 일반 웹 또는 다른 앱 내 웹뷰로 옮길 수 있게 하세요.
 
 ## 4. 실행과 검증

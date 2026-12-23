@@ -1,0 +1,51 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: node --test scripts/fit.test.mjs scripts/api-network.test.mjs cloudflare/test/gateway.test.mjs
+      - run: npm run build:web
+        env:
+          VITE_API_BASE_URL: https://clearroute-api.bsfire1237.workers.dev
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --disable-pip-version-check -r backend/requirements.txt httpx
+      - name: Backend tests
+        env:
+          TEST_PG_PORT: "5432"
+        run: |
+          for file in backend/tests/test_*.py backend/scripts/test_*.py; do
+            echo "== $file"; python "$file"
+          done
