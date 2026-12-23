@@ -126,6 +126,8 @@ const KO = {
   widthUnknown: "출입문 폭을 아직 재지 않았어요",
   doorUnknown: (spot: string, size: string) =>
     `${spot}은 ${size}지만 출입문 폭을 몰라요`,
+  roomDoorUnknown: (spot: string, size: string) =>
+    `${spot}은 ${size}지만 객실 문 폭을 몰라요`,
   confirmed: "현장에서 확인했어요",
   absent: "현장에서 없다고 확인했어요",
   noInfo: "정보가 없어요",
@@ -166,6 +168,8 @@ const EN: typeof KO = {
   widthUnknown: "Entrance door width not measured yet",
   doorUnknown: (spot, size) =>
     `${spot} is ${size}, but the entrance door width is not known`,
+  roomDoorUnknown: (spot, size) =>
+    `${spot} is ${size}, but the room door width is not known`,
   confirmed: "Confirmed on site",
   absent: "Confirmed on site that there is none",
   noInfo: "No information",
@@ -309,6 +313,16 @@ export function checkFit(
       return {
         state: "unknown",
         reason: t.doorUnknown(narrow.label, cm(narrow.size)),
+      };
+    }
+    if (
+      isStay &&
+      (part.state === "fit" || part.state === "tight") &&
+      number("room_door_width") === null
+    ) {
+      return {
+        state: "unknown",
+        reason: t.roomDoorUnknown(narrow.label, cm(narrow.size)),
       };
     }
     return part;

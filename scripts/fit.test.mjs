@@ -185,3 +185,18 @@ test("사람마다 값이 다르면 맞음도 안 맞음도 아니다", () => {
     assert.equal(checkFit(spot, me).state, "unknown");
   }
 });
+
+test("숙소는 객실 문까지 재야 폭이 맞는다고 한다", () => {
+  const width = (실측) => states(checkFit(place(실측), ME, true))["지나갈 폭"];
+  assert.equal(width({ entrance_door_width: m(90) }), "unknown");
+  assert.equal(
+    width({ entrance_door_width: m(90), room_door_width: m(80) }),
+    "fit",
+  );
+  assert.equal(width({ entrance_door_width: m(60) }), "unfit");
+  // 숙소가 아니면 객실 문을 묻지 않는다.
+  assert.equal(
+    states(checkFit(place({ entrance_door_width: m(90) }), ME))["지나갈 폭"],
+    "fit",
+  );
+});
