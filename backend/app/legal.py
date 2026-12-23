@@ -73,7 +73,7 @@ def terms_page() -> HTMLResponse:
         (
             (
                 "1. 목적과 운영자",
-                f"<p>이 약관은 {OPERATOR_NAME}(이하 ‘운영자’)가 앱인토스에서 제공하는 클리어루트 서비스의 이용 조건을 정합니다.</p>"
+                f"<p>이 약관은 {OPERATOR_NAME}(이하 ‘운영자’)가 앱인토스에서 제공하는 클리어루트와 웹에서 제공하는 같은 서비스인 스텝프리 트립(StepFree Trip)의 이용 조건을 정합니다.</p>"
                 f"<p>사업자등록번호: {BUSINESS_NUMBER}<br />문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
             ),
             (
@@ -122,7 +122,7 @@ def privacy_page() -> HTMLResponse:
         (
             (
                 "1. 개인정보 처리자",
-                f"<p>처리자: {OPERATOR_NAME}<br />사업자등록번호: {BUSINESS_NUMBER}<br />개인정보 문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
+                f"<p>적용 서비스: 앱인토스의 클리어루트, 웹의 스텝프리 트립(StepFree Trip)<br />처리자: {OPERATOR_NAME}<br />사업자등록번호: {BUSINESS_NUMBER}<br />개인정보 문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
             ),
             (
                 "2. 처리하는 정보",

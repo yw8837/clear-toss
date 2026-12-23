@@ -1,6 +1,6 @@
 // 웹 주소에서 장소·지역 페이지와 사이트맵을 함께 보여준다. 글은 API 서버가 만든다.
 // 여기로 오는 경로는 wrangler.web.jsonc의 run_worker_first에 적은 것뿐이고, 나머지는 화면 파일이 답한다.
-const PAGES = /^\/(place\/\d{1,20}|region(\/[^/]+\/[^/]+)?|sitemap\.xml|robots\.txt|terms|privacy)$/;
+const PAGES = /^\/((en\/)?place\/\d{1,20}|region(\/[^/]+\/[^/]+)?|en\/region(\/[a-z]+)?|sitemap\.xml|robots\.txt|terms|privacy)$/;
 
 export default {
   async fetch(request, env) {

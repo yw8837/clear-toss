@@ -8,6 +8,7 @@ const problems = [];
 if (/TossAds\.initialize|ReactNativeWebView|tds-mobile/.test(text)) problems.push("토스 SDK 코드가 들어 있어요.");
 if (html.includes("user-scalable=no")) problems.push("웹에서는 화면 확대를 막으면 안 돼요.");
 if (!html.includes("manifest.webmanifest")) problems.push("웹 매니페스트 연결이 없어요.");
+if (/클리어루트/.test(text + html)) problems.push("웹에 옛 이름이 남아 있어요.");
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

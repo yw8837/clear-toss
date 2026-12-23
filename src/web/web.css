@@ -43,3 +43,21 @@ body {
   background: #1b64d1;
   color: #fff;
 }
+
+/* 영어 페이지로 가는 길. 외국인 여행자가 첫 화면에서 바로 찾을 수 있게 한다. */
+.intro {
+  position: relative;
+}
+.intro h1 {
+  word-break: keep-all;
+}
+.web-lang {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 16px;
+  color: #1b64da;
+}

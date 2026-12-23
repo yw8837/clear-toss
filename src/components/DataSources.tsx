@@ -1,5 +1,5 @@
 import { legalUrl } from "../lib/api";
-import { hasTossAccount } from "../lib/platform";
+import { APP_NAME, hasTossAccount } from "../lib/platform";
 
 const SOURCES = [
   {
@@ -38,7 +38,7 @@ export default function DataSources({ onReport }: Props) {
       <p className="kicker">DATA &amp; POLICY</p>
       <h1>데이터 출처와 운영 원칙</h1>
       <p className="data-lead">
-        클리어루트는 공공기관이 공개한 자료로 정보를 보여줘요. 확인 안 된 건
+        공공기관이 공개한 자료와 직접 잰 값으로 정보를 보여줘요. 확인 안 된 건
         정보 없음으로 적어요. 저희가 임의로 채우지 않아요.
       </p>
 
@@ -78,7 +78,8 @@ export default function DataSources({ onReport }: Props) {
           </>
         )}
         <br />
-        클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
+        {APP_NAME} · 장벽 없는 여행 도우미 ·{" "}
+        {hasTossAccount ? "AbleLabs" : "열매스튜디오"}
       </p>
     </section>
   );

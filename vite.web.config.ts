@@ -16,12 +16,14 @@ function webHtml(): Plugin {
       handler: (html) =>
         html
           .replace(", maximum-scale=1.0, user-scalable=no", "")
+          .replaceAll("클리어루트 · 장벽 없는 여행 도우미", "스텝프리 트립 · 턱과 계단을 미리 확인하는 여행")
           .replace("/src/main.tsx", "/src/web/main.tsx")
           .replace(
             "</head>",
             `  <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="alternate" hreflang="en" href="/en/region" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="클리어루트 · 장벽 없는 여행 도우미" />
+    <meta property="og:title" content="스텝프리 트립 · 턱과 계단을 미리 확인하는 여행" />
     <meta property="og:description" content="내가 갈 여행지, 얼마나 편한지 미리 알아봐요." />
   </head>`,
           ),

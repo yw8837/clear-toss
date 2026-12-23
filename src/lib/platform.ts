@@ -7,6 +7,9 @@
 /** 토스 계정 연결과 토스 알림을 쓸 수 있는 버전인지 여부. 웹 버전은 기기에만 저장한다. */
 export const hasTossAccount = import.meta.env.VITE_TARGET !== "web";
 
+/** 웹은 새 이름을 쓴다. 토스 앱 이름은 콘솔에 등록된 이름과 같아야 해서 그대로 둔다. */
+export const APP_NAME = hasTossAccount ? "클리어루트" : "스텝프리 트립";
+
 const SHARE_LINK_PATH = "intoss://clearroute";
 
 type AppsInTossModule = typeof import("@apps-in-toss/web-framework");

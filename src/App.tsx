@@ -24,6 +24,7 @@ import {
 } from "./lib/fit";
 import { readSharedTrip, resolveEntryPath, sharedTripPath } from "./lib/entry";
 import {
+  APP_NAME,
   hasTossAccount,
   openExternal,
   readInitialSchemeUrl,
@@ -837,7 +838,14 @@ export default function App() {
         {tab === "home" && (
           <>
             <section className="intro">
-              <p className="kicker">장벽 없는 여행 도우미</p>
+              <p className="kicker">
+                {hasTossAccount ? "장벽 없는 여행 도우미" : APP_NAME}
+              </p>
+              {!hasTossAccount && (
+                <a className="web-lang" href="/en/region" lang="en">
+                  English
+                </a>
+              )}
               <h1>
                 내가 갈 여행지,
                 <br />
@@ -875,7 +883,7 @@ export default function App() {
 
             <section
               className="principle-strip"
-              aria-label="클리어루트 정보 안내"
+              aria-label={`${APP_NAME} 정보 안내`}
             >
               <span aria-hidden="true">✓</span>
               <p>

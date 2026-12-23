@@ -49,6 +49,20 @@ def test_empty_place_is_not_indexed() -> None:
     assert "noindex" in page and "공공데이터에 적힌 내용" not in page
 
 
+def test_english_page() -> None:
+    page = place_pages.render_place_en(dict(ROW), [CHECK]).body.decode()
+    assert '<html lang="en">' in page and 'hreflang="ko"' in page and "&lt;b&gt;" in page
+    assert "88.5 cm (34.8 in)" in page and "More than a year old" in page
+    assert "Listed as difficult or not available" in page and 'lang="ko">주출입구는 계단으로' in page
+    assert "+82-51-000-0000" in page and "Busan" in page
+    assert "Entrance step" in page.split("Not measured yet")[1] or "step" in page.split("Not measured yet")[1].lower()
+    assert place_pages._phone_from_abroad("1588-1234, 02)123-4567") == "1588-1234, +82-2-123-4567"
+    from server import ACCESS_LABEL
+    import regions
+    assert set(ACCESS_LABEL) == set(place_pages.ACCESS_EN) and set(regions.SIGUNGU) == set(place_pages.SIDO_EN)
+    assert all(item["labelEn"] for item in place_pages.STANDARD["items"])
+
+
 def test_region_names() -> None:
     assert place_pages.region_of("부산 영도구 1") == ("부산광역시", "영도구")
     assert place_pages.region_of("전남광주통합특별시 여수시 1") == ("전라남도", "여수시")
@@ -65,7 +79,8 @@ def test_failure_is_not_a_missing_page() -> None:
             raise RuntimeError("db down")
 
         place_pages._rows = broken
-        for path in ("/place/7", "/region", "/region/부산광역시/영도구", "/sitemap.xml"):
+        for path in ("/place/7", "/region", "/region/부산광역시/영도구", "/sitemap.xml",
+                     "/en/place/7", "/en/region", "/en/region/busan"):
             response = client.get(path)
             assert response.status_code == 503 and "db down" not in response.text, path
     finally:
@@ -114,6 +129,10 @@ def test_with_database() -> None:
     assert "영도구 1곳" in client.get("/region").text
     locations = [node.text for node in ElementTree.fromstring(client.get("/sitemap.xml").content).iter() if node.tag.endswith("loc")]
     assert any(url.endswith("/place/7") for url in locations) and not any(url.endswith("/place/8") for url in locations)
+    assert client.get("/en/place/7").status_code == 200 and client.get("/en/place/999").status_code == 404
+    assert "Busan (1)" in client.get("/en/region").text and "시험관" in client.get("/en/region/busan").text
+    assert client.get("/en/region/tokyo").status_code == 404
+    assert any(url.endswith("/en/place/7") for url in locations)
     for _ in range(2):
         usage.add_usage("visit", "place")
     usage.add_usage("fit", "place")

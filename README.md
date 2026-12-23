@@ -43,6 +43,10 @@
 | 직접 잰 정보 | 측정 표준 32항목으로 접수, 검수한 기록만 공개, 확인한 사람과 날짜 표시 |
 | 주의 문장 | 공공데이터의 '출입 어려움' 같은 문장을 좋은 정보로 세지 않고 따로 표시 |
 | 웹 버전 | `npm run dev:web`, `npm run build:web`(결과 `dist-web/`). 토스 없이 동작하고 공유 링크로 같은 결과를 연다 |
+| 장소·지역 페이지 | `/place/{id}`, `/region/{시도}/{시군구}`를 서버가 HTML로 만들어 검색에 잡히게 한다. `backend/app/place_pages.py`, 사이트맵은 `/sitemap.xml` |
+| 영어 페이지 | `/en/place/{id}`, `/en/region/{busan 등}`. 잰 값은 cm와 inch로, 공공데이터는 한국어 원문과 영어 상태를 함께 표시 |
+| 이용 단계 합계 | 방문·결과·저장·제보 등을 날짜별 합계로만 센다. 사람을 구분하는 값은 저장하지 않는다. `python backend/scripts/usage_report.py` |
+| 이름 | 웹과 영어 페이지는 스텝프리 트립(StepFree Trip), 토스 앱은 콘솔 등록 이름인 클리어루트. 코드에서는 `platform.ts`의 `APP_NAME` |
 | 변경분 갱신 | `sync_accessibility.py --changed-since auto`. `.github/workflows/sync-accessibility.yml`이 매일 실행하며 `SYNC_ENABLED` 변수로 켠다 |
 
 설계와 운영 순서는 [한국형 휠더월드 1차 구현](docs/superpowers/specs/2026-12-23-korean-wheel-the-world-design.md)에 있습니다.
