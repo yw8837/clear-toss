@@ -6,6 +6,7 @@ import {
   type SavedRoute,
   type TripRequest,
 } from "../types";
+import { EMPTY_FIT, FIT_RANGE, type FitProfile } from "./fit";
 const PROFILE_KEY = "clearroute.profile.v1";
 const SAVED_KEY = "clearroute.saved-routes.v1";
 const SAVED_ACCOUNT_CACHE_KEY = "clearroute.saved-routes.account-cache.v1";
@@ -147,6 +148,41 @@ export function saveSavedRoutes(
   }
 }
 
+
+const FIT_KEY = "clearroute.fit.v1";
+
+function limited(value: unknown, min: number, max: number): number | null {
+  return typeof value === "number" && value >= min && value <= max
+    ? value
+    : null;
+}
+
+/** 내 조건은 이 기기에만 둔다. 서버로 보내지 않는다. */
+export function loadFitProfile(): FitProfile {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(FIT_KEY) ?? "null",
+    );
+    if (!isRecord(parsed)) return EMPTY_FIT;
+    return {
+      widthCm: limited(parsed.widthCm, ...FIT_RANGE.widthCm),
+      maxStepCm: limited(parsed.maxStepCm, ...FIT_RANGE.maxStepCm),
+      seatHeightCm: limited(parsed.seatHeightCm, ...FIT_RANGE.seatHeightCm),
+      needToilet: parsed.needToilet === true,
+      needElevator: parsed.needElevator === true,
+    };
+  } catch {
+    return EMPTY_FIT;
+  }
+}
+
+export function saveFitProfile(profile: FitProfile) {
+  try {
+    window.localStorage.setItem(FIT_KEY, JSON.stringify(profile));
+  } catch {
+    // 저장하지 못해도 이번 화면에서는 그대로 비교할 수 있다.
+  }
+}
 
 const SETTINGS_KEY = "clearroute.settings.v1";
 export type MapProvider = "kakao" | "naver";

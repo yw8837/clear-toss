@@ -1,5 +1,7 @@
 import type {
   Coverage,
+  FieldCheckDraft,
+  FieldCheckReceipt,
   RecommendationResponse,
   ReportDraft,
   ReportReceipt,
@@ -50,6 +52,18 @@ const demoData: TripResult = {
       안심포인트: ["엘리베이터", "장애인 화장실", "대중교통 접근"],
       검증항목수: 3,
       검증: "공공데이터 예시",
+      시설상태: [
+        { 항목: "restroom", 이름: "장애인 화장실", 내용: "있음", 상태: "available" },
+        { 항목: "elevator", 이름: "엘리베이터", 내용: "있음", 상태: "available" },
+      ],
+      실측: {
+        entrance_step: { 값: 0, 확인일: "2026-12-10", 확인자: "surveyor" },
+        entrance_door_width: { 값: 120, 확인일: "2026-12-10", 확인자: "surveyor" },
+        toilet_accessible: { 값: true, 확인일: "2026-12-10", 확인자: "surveyor" },
+        toilet_door_width: { 값: 90, 확인일: "2026-12-10", 확인자: "surveyor" },
+        elevator: { 값: true, 확인일: "2026-12-10", 확인자: "surveyor" },
+      },
+      실측_확인일: "2026-12-10",
       좌표: { x: "126.9726", y: "37.5562" },
       허브_km: 0.6,
       허브_분: 4,
@@ -70,6 +84,11 @@ const demoData: TripResult = {
       안심포인트: ["무장애 동선", "휴식 공간", "장애인 화장실"],
       검증항목수: 3,
       검증: "공공데이터 예시",
+      주의사항: ["주출입구 접근: 후문에 턱이 있어 휠체어 출입 어려움"],
+      시설상태: [
+        { 항목: "exit", 이름: "주출입구 접근", 내용: "후문에 턱이 있어 휠체어 출입 어려움", 상태: "unavailable" },
+        { 항목: "restroom", 이름: "장애인 화장실", 내용: "있음", 상태: "available" },
+      ],
       허브_km: 4.8,
       허브_분: 18,
     },
@@ -110,6 +129,7 @@ const demoData: TripResult = {
 };
 
 function coverageOf(data: TripResult): Coverage {
+  if (data.지역_후보?.length) return "ambiguous";
   const places = data.추천_관광지 ?? [];
   if (places[0]?.목적지상태 === "not_verified") return "empty";
   // 특정 목적지를 찾아낸 경우는 결과가 1건이어도 성공이다.
@@ -481,5 +501,66 @@ export async function submitReport(
     throw error;
   } finally {
     window.clearTimeout(timeout);
+  }
+}
+
+/** 현장에서 직접 잰 값을 보낸다. 검수가 끝나야 다른 사람에게 보인다. */
+export async function submitFieldCheck(
+  draft: FieldCheckDraft,
+  photos: File[],
+  token?: string,
+): Promise<FieldCheckReceipt> {
+  validateApiBaseUrl();
+  const itemCount = Object.keys(draft.measurements).length;
+  if (!apiBaseUrl) {
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+    return { receiptNo: "CF-000000-DEMO01", itemCount, photosStored: 0 };
+  }
+
+  const form = new FormData();
+  form.set("placeName", draft.placeName.trim());
+  form.set("address", draft.address.trim());
+  form.set("contentId", draft.contentId);
+  form.set("contributor", draft.contributor);
+  form.set("checkedOn", draft.checkedOn);
+  form.set("measurements", JSON.stringify(draft.measurements));
+  form.set("note", draft.note.trim());
+  photos.slice(0, REPORT_PHOTO_LIMIT).forEach((photo) => {
+    form.append("photos", photo, photo.name);
+  });
+
+  const send = (withToken: boolean) =>
+    fetch(`${apiBaseUrl}/api/v1/field-checks`, {
+      method: "POST",
+      body: form,
+      headers: {
+        Accept: "application/json",
+        ...(withToken && token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal: AbortSignal.timeout(45000),
+    });
+  try {
+    let response = await send(true);
+    // 연결이 만료됐어도 적은 값을 버리지 않고 로그인 없이 보낸다.
+    if (response.status === 401 && token) response = await send(false);
+    if (!response.ok) {
+      throw await readError(
+        response,
+        "지금은 보낼 수 없어요. 잠시 후 다시 시도해 주세요.",
+      );
+    }
+    const payload = await response.json();
+    if (!payload?.data?.receiptNo) {
+      throw new Error("접수 결과를 확인하지 못했어요.");
+    }
+    return payload.data as FieldCheckReceipt;
+  } catch (error) {
+    if (error instanceof DOMException) {
+      throw new Error("전송이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.");
+    }
+    throw error;
   }
 }

@@ -40,6 +40,28 @@ def test_classify() -> None:
     assert rules.classify("엘리베이터 없음(단층 건물)", "elevator") == rules.UNKNOWN
 
 
+def test_real_public_data_sentences() -> None:
+    """2026-12-23 운영 응답에서 가져온 실제 문장. 좋은 문장을 주의로 돌리지 않는지 본다."""
+    good = [
+        "주출입구는 턱이 없어 휠체어 접근 가능함(수동문/회전문)", "출입구까지 경사로가 설치되어 있음(완만함)",
+        "주출입구는 경사로 있어 휠체어 접근 가능함", "경사로 있음.", "출입구까지 단차 없이 연결 됨(흙 바닥재구간 있음)",
+        "대여가능", "3대 보유", "동반 가능", "가능", "휠체어 무료대여(각 안내소마다 1대씩)",
+        "문의 형태 : 여닫이문<br/>출입통로가 넓어 휠체어, 전동 스쿠터 사용자 진입 쉬움.<br/>경사로 있음.",
+        "출입구까지 턱이 없어 휠체어 접근 가능함\n기울기 완만함 (도로길)\n경사로 폭 : 약 1m",
+        "휠체어가 올라갈 수 있는 경사로가 설치되어 있음", "장애인 전용 주차구역 6대", "동쪽 순환로를 이용하면 휠체어 이용이 편리함",
+        "휠체어 리프트있음(B1층 삼악산 산책길)\n엘리베이터 있음(1층)", "매표소 있음(높이 낮음)", "안내데스크 상주",
+        "출입구까지 단차가 없어 휠체어 접근 가능함(산책로 휠체어 이동 용이)", "경사로 및 단차 있음",
+    ]
+    wrong = [(t, rules.classify(t)) for t in good if rules.classify(t) != rules.AVAILABLE]
+    assert not wrong, wrong
+    for text in ("자동문", "여닫이문", "홍보 리플릿", "아기침대"):
+        assert rules.classify(text) == rules.UNKNOWN, text
+    mixed = "장애인 전용 주차구역 2대\n골목길이라 안전 보행로가 없음."
+    assert rules.classify(mixed) == rules.LIMITED
+    assert rules.classify("엘리베이터 2대 고장") == rules.UNAVAILABLE
+    assert rules.classify("장애인 주차구역 0대") != rules.AVAILABLE
+
+
 def test_merged_sido_uses_sigungu() -> None:
     norm = regions.normalize_sido
     assert norm("전남광주통합특별시", "전남광주통합특별시 여수시 돌산읍") == "전라남도"
@@ -64,6 +86,7 @@ def test_find_sigungu() -> None:
 
 if __name__ == "__main__":
     test_classify()
+    test_real_public_data_sentences()
     test_merged_sido_uses_sigungu()
     test_find_sigungu()
     print("통과: 접근성 문장 판정과 지역 해석이 정상입니다.")

@@ -16,7 +16,7 @@ UNKNOWN = "unknown"          # 적혀 있지 않거나 뜻이 분명하지 않�
 _NO_INFO = re.compile(r"정보\s*없|확인\s*(필요|불가|안)|미확인|알\s*수\s*없|문의\s*(필요|바람|요망)|해당\s*(사항\s*)?없")
 
 # '턱이 없어'처럼 없다는 말이 좋은 뜻인 표현. 먼저 바꿔 두어야 부정으로 읽지 않는다.
-_BARRIER = r"(?:문?턱|단차|계단|장애물|높이\s*차이?|높낮이\s*차이?|경사)"
+_BARRIER = r"(?:문?턱|단차|계단|장애물|높이\s*차이?|높낮이\s*차이?|경사(?!로))"
 _GOOD_ABSENCE = re.compile(
     _BARRIER + r"\s*(?:이|가|은|는|도)?\s*(?:거의|전혀)?\s*없\S*"
     r"|(?:어려움|불편함?|제한|무리|지장|문제)\s*(?:이|은|도)?\s*없\S*"
@@ -33,8 +33,8 @@ _NEGATIVE = re.compile(
     r"|(?:(?:설치|비치|구비|운영|제공|마련|이용|접근|출입|진입|동반|사용|입장|대여|통행|이동|주차)\S*\s*)?"
     r"(?:(?:되어|돼|하고)\s*있지\s*않\S*|\S*지\s*않\S*|불가능?\S*|어려\S*|어렵\S*|힘들\S*|힘듦|곤란\S*|불편\S*|제한\S*|금지\S*|없\S*|안\s?(?:됨|됩|되|돼)\S*|못\s?(?:함|하|합)\S*|폐쇄\S*|고장\S*|중단\S*)"
 )
-_POSITIVE = re.compile(r"가능|있|설치|구비|비치|완비|운영|제공|대여|마련|보유|갖추|무장애|허용")
-_COUNT = re.compile(r"\d+\s*(?:대|개|면|곳|개소|실|석|층)")
+_POSITIVE = re.compile(r"가능|있|설치|구비|비치|완비|운영|제공|대여|마련|보유|갖추|무장애|허용|쉬움|쉽|용이|편리|상주")
+_COUNT = re.compile(r"(?<!\d)[1-9]\d*\s*(?:대|개|면|곳|개소|실|석|층)")
 _RAMP_OR_ENTRY = re.compile(r"경사로|(?:접근|출입|진입|이용|통행|이동)\s*(?:이|은)?\s*가능")
 
 
@@ -42,6 +42,12 @@ def clean_text(value) -> str:
     """'대여 가능_무장애 편의시설'처럼 뒤에 붙은 분류 꼬리표와 태그를 뗀다."""
     text = re.sub(r"<[^>]+>", " ", str(value or ""))
     return re.sub(r"\s+", " ", text.split("_")[0]).strip()
+
+
+def _counted_apart(value) -> bool:
+    """'주차구역 2대 / 보행로가 없음'처럼 개수와 부정이 서로 다른 문장에 적혔는지 본다."""
+    lines = re.split(r"<br\s*/?>|[\n.]", str(value or ""))
+    return any(_COUNT.search(line) and not _NEGATIVE.search(line) for line in lines)
 
 
 def classify(value, key: str = "") -> str:
@@ -59,7 +65,7 @@ def classify(value, key: str = "") -> str:
     positive = bool(good or _POSITIVE.search(rest))
 
     if negatives:
-        return LIMITED if positive else UNAVAILABLE
+        return LIMITED if positive or _counted_apart(value) else UNAVAILABLE
     if barriers:
         # '단차가 있으나 경사로가 있어 접근 가능'은 갈 수 있다는 뜻이다.
         if _RAMP_OR_ENTRY.search(rest):

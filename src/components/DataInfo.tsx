@@ -5,10 +5,15 @@
   type SavedRoute,
 } from "../types";
 import type { AppSettings } from "../lib/storage";
+import { hasFitProfile, type FitProfile } from "../lib/fit";
+import FitProfileEditor from "./FitProfileEditor";
 
 interface Props {
   need: Need;
   origin: string;
+  fit: FitProfile;
+  onChangeFit: (profile: FitProfile) => void;
+  onClearFit: () => void;
   saved: SavedRoute[];
   connected: boolean;
   connecting: boolean;
@@ -32,6 +37,9 @@ function dateLabel(value?: string) {
 export default function DataInfo({
   need,
   origin,
+  fit,
+  onChangeFit,
+  onClearFit,
   saved,
   connected,
   connecting,
@@ -51,7 +59,8 @@ export default function DataInfo({
       <p className="kicker">MY SETTINGS</p>
       <h1>내 정보</h1>
       <p className="data-lead">
-        기본 여행 조건과 출발 지역을 설정해요. 이름·연락처·현재 위치는 받지 않아요.
+        기본 여행 조건과 출발 지역을 설정해요. 이름·연락처·현재 위치는 받지
+        않아요.
       </p>
 
       <section
@@ -76,11 +85,13 @@ export default function DataInfo({
         ) : (
           <>
             <p>
-              여행을 저장하고, 날씨나 접근성 정보가 달라졌을 때 알림을 받을 수 있어요.
+              여행을 저장하고, 날씨나 접근성 정보가 달라졌을 때 알림을 받을 수
+              있어요.
             </p>
             {saved.length > 0 && (
               <p className="account-migration-note">
-                이전 버전에서 저장한 여행 {saved.length}개도 연결하면 그대로 옮겨져요.
+                이전 버전에서 저장한 여행 {saved.length}개도 연결하면 그대로
+                옮겨져요.
               </p>
             )}
             <button
@@ -129,6 +140,17 @@ export default function DataInfo({
         </button>
       </section>
 
+      <section className="settings-card" aria-labelledby="fit-title">
+        <h2 id="fit-title">내 조건 맞춤</h2>
+        <p>적어 두면 장소마다 들어갈 수 있는지 항목별로 비교해요.</p>
+        <FitProfileEditor profile={fit} onChange={onChangeFit} />
+        {hasFitProfile(fit) && (
+          <button type="button" className="text-button" onClick={onClearFit}>
+            적은 값 모두 지우기
+          </button>
+        )}
+      </section>
+
       <section className="saved-section" aria-labelledby="saved-title">
         <div className="section-heading-row">
           <h2 id="saved-title">저장한 여행</h2>
@@ -142,14 +164,20 @@ export default function DataInfo({
                 className="saved-row"
                 onClick={() => onSelectSaved(item)}
               >
-                <b>{item.result.지역} · {NEED_LABEL[item.request.needs]}</b>
+                <b>
+                  {item.result.지역} · {NEED_LABEL[item.request.needs]}
+                </b>
                 <span>
-                  {dateLabel(item.request.date)} · {item.result.추천_관광지?.length ?? 0}곳 보기
+                  {dateLabel(item.request.date)} ·{" "}
+                  {item.result.추천_관광지?.length ?? 0}곳 보기
                   <span aria-hidden="true">→</span>
                 </span>
               </button>
               {connected && (
-                <div className="saved-alert-actions" aria-label={`${item.result.지역} 알림 설정`}>
+                <div
+                  className="saved-alert-actions"
+                  aria-label={`${item.result.지역} 알림 설정`}
+                >
                   <button
                     type="button"
                     aria-pressed={item.alerts?.weather === true}
@@ -185,12 +213,19 @@ export default function DataInfo({
         )}
       </section>
 
-      <section className="settings-card app-settings" aria-labelledby="app-settings-title">
+      <section
+        className="settings-card app-settings"
+        aria-labelledby="app-settings-title"
+      >
         <h2 id="app-settings-title">앱 설정</h2>
 
         <fieldset className="settings-fieldset">
           <legend>지도 앱</legend>
-          <div className="settings-choice-row" role="radiogroup" aria-label="지도 앱">
+          <div
+            className="settings-choice-row"
+            role="radiogroup"
+            aria-label="지도 앱"
+          >
             {(["kakao", "naver"] as const).map((provider) => (
               <button
                 key={provider}

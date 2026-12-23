@@ -13,6 +13,7 @@ const COPY: Record<
   { title: string; body: string; extra?: string } | null
 > = {
   ok: null,
+  ambiguous: null,
   partial: {
     title: "확인된 곳이 아직 적어요",
     body: "이 동네는 공공데이터에 올라온 정보가 아직 많지 않아요. 아래에 비슷한 조건의 근처 관광지를 함께 보여드려요.",
