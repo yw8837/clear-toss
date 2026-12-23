@@ -20,6 +20,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from . import legal, user_store
+from .field_store import attach_field_checks, build_field_check, find_field_check, save_field_check
+from .measurements import STANDARD, MeasurementError
 from .report_store import find_report, save_report
 from .reports import ReportError, build_report
 from .toss_partner import TossPartnerError, exchange_login, login_enabled, messaging_enabled
@@ -220,7 +222,7 @@ def _run_recommendation(region: str, needs: str, date: str, origin: str) -> dict
     try:
         _ensure_backend_config()
         from server import _recommend  # 기존 검증·동선 엔진을 직접 재사용
-        return _recommend(region, needs, date, origin)
+        return attach_field_checks(_recommend(region, needs, date, origin))
     except Exception as exc:  # 내부 키·외부 API 상세는 클라이언트에 노출하지 않는다.
         raise RuntimeError('recommendation engine unavailable') from exc
 
@@ -591,7 +593,9 @@ async def recommend(
 
     places = result.get('추천_관광지') or []
     has_support = bool(result.get('장애인콜택시'))
-    if not result.get('교통거점') and not places and not has_support:
+    if result.get('지역_후보'):
+        coverage = 'ambiguous'  # 같은 이름의 시군구가 여러 곳
+    elif not result.get('교통거점') and not places and not has_support:
         coverage = 'not_found'  # 지오코딩 실패 또는 확보 정보 없음
     elif not places:
         coverage = 'empty'  # 장소는 없지만 이동지원·날씨는 안내 가능
@@ -729,6 +733,71 @@ async def read_report(
         raise HTTPException(status_code=422, detail='접수 번호 형식이 올바르지 않아요.')
 
     found = await asyncio.to_thread(find_report, key)
+    if not found:
+        raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
+    return {'data': found}
+
+
+@app.get('/api/v1/measurement-standard')
+def measurement_standard() -> dict[str, Any]:
+    """현장에서 무엇을 어떤 단위로 재는지 공개한다. 다른 기관도 같은 기준을 쓸 수 있다."""
+    return {'data': STANDARD}
+
+
+@app.post('/api/v1/field-checks')
+async def create_field_check(
+    request: Request,
+    placeName: str = Form(..., max_length=100),
+    address: str = Form(..., max_length=200),
+    contributor: str = Form(..., max_length=20),
+    checkedOn: str = Form(..., max_length=10),
+    measurements: str = Form(..., max_length=4000),
+    contentId: str = Form('', max_length=20),
+    note: str = Form('', max_length=400),
+    photos: list[UploadFile] = File(default=[]),
+) -> dict[str, Any]:
+    """현장에서 직접 잰 값을 접수한다. 검수 전에는 공개하지 않는다."""
+    # 로그인은 선택이다. 연결한 사람만 나중에 기여 내역을 이어 볼 수 있게 userKey를 남긴다.
+    user_key = None
+    if request.headers.get('Authorization'):
+        user_key, _ = await _authenticated_user(request)
+    await _enforce_limit(
+        request, _report_times, REPORT_LIMIT_WINDOW_SECONDS, REPORT_LIMIT_REQUESTS,
+        '짧은 시간에 제보가 많았어요. 한 시간 뒤에 다시 보낼 수 있어요.',
+    )
+    payloads: list[tuple[str, bytes]] = []
+    for upload in photos[:4]:
+        blob = await upload.read()
+        if blob:
+            payloads.append((upload.filename or '', blob))
+        await upload.close()
+    try:
+        record = build_field_check(
+            place_name=placeName, address=address, content_id=contentId, contributor=contributor,
+            checked_on=checkedOn, measurements=measurements, note=note, photos=payloads, user_key=user_key,
+        )
+    except (ReportError, MeasurementError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        saved = await asyncio.wait_for(asyncio.to_thread(save_field_check, record), timeout=40)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail='지금은 저장하지 못했어요. 적은 내용은 그대로 있으니 잠시 후 다시 보내 주세요.',
+        ) from exc
+    return {'data': saved}
+
+
+@app.get('/api/v1/field-checks/{receipt_no}')
+async def read_field_check(request: Request, receipt_no: str) -> dict[str, Any]:
+    await _enforce_rate_limit(request)
+    key = receipt_no.strip().upper()
+    if not re.fullmatch(r'CF-\d{6}-[0-9A-F]{6}', key):
+        raise HTTPException(status_code=422, detail='접수 번호 형식이 올바르지 않아요.')
+    try:
+        found = await asyncio.to_thread(find_field_check, key)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 접수 상태를 확인하지 못했어요.') from exc
     if not found:
         raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
     return {'data': found}

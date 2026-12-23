@@ -1,0 +1,352 @@
+{
+ "version": "kr-1",
+ "groups": [
+  "도착",
+  "출입구",
+  "실내 이동",
+  "화장실",
+  "객실",
+  "안내와 돌봄"
+ ],
+ "items": [
+  {
+   "key": "parking_accessible",
+   "group": "도착",
+   "label": "장애인 주차구역",
+   "labelEn": "Accessible parking",
+   "type": "yesno",
+   "how": "표시가 있는 주차 칸이 있는지 봐요.",
+   "core": true
+  },
+  {
+   "key": "parking_aisle_width",
+   "group": "도착",
+   "label": "주차 칸 옆 내리는 공간 폭",
+   "labelEn": "Parking access aisle width",
+   "type": "number",
+   "unit": "cm",
+   "min": 0,
+   "max": 400,
+   "how": "주차 칸 옆 빗금 친 공간의 폭을 재요.",
+   "core": false
+  },
+  {
+   "key": "path_min_width",
+   "group": "도착",
+   "label": "입구까지 길에서 가장 좁은 폭",
+   "labelEn": "Narrowest path width",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 1000,
+   "how": "주차장이나 정류장에서 입구까지 가장 좁은 곳을 재요.",
+   "core": false
+  },
+  {
+   "key": "path_paved",
+   "group": "도착",
+   "label": "입구까지 길이 평평한 포장길",
+   "labelEn": "Paved, level path",
+   "type": "yesno",
+   "how": "자갈·흙·돌길이 아니면 예로 골라요.",
+   "core": false
+  },
+  {
+   "key": "entrance_step",
+   "group": "출입구",
+   "label": "입구 턱 높이",
+   "labelEn": "Entrance step height",
+   "type": "number",
+   "unit": "cm",
+   "min": 0,
+   "max": 60,
+   "how": "가장 높은 턱 하나를 바닥부터 재요. 턱이 없으면 0을 적어요.",
+   "core": true
+  },
+  {
+   "key": "entrance_door_width",
+   "group": "출입구",
+   "label": "출입문 폭",
+   "labelEn": "Entrance door clear width",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 400,
+   "how": "문을 활짝 열고 실제로 지나갈 수 있는 폭을 재요.",
+   "core": true
+  },
+  {
+   "key": "entrance_ramp",
+   "group": "출입구",
+   "label": "경사로",
+   "labelEn": "Entrance ramp",
+   "type": "yesno",
+   "how": "고정 경사로나 바로 꺼내 주는 이동식 경사로가 있는지 봐요.",
+   "core": true
+  },
+  {
+   "key": "ramp_slope",
+   "group": "출입구",
+   "label": "경사로 기울기",
+   "labelEn": "Ramp slope",
+   "type": "number",
+   "unit": "%",
+   "min": 0,
+   "max": 40,
+   "how": "높이를 바닥 길이로 나눠 100을 곱해요. 높이 10cm, 길이 120cm면 8.3%예요.",
+   "core": false
+  },
+  {
+   "key": "entrance_auto_door",
+   "group": "출입구",
+   "label": "자동문",
+   "labelEn": "Automatic door",
+   "type": "yesno",
+   "how": "버튼을 누르거나 다가가면 열리는 문인지 봐요.",
+   "core": false
+  },
+  {
+   "key": "alternative_entrance",
+   "group": "출입구",
+   "label": "턱 없는 다른 입구",
+   "labelEn": "Alternative step-free entrance",
+   "type": "yesno",
+   "how": "정문 말고 턱 없이 들어갈 수 있는 입구가 있는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "elevator",
+   "group": "실내 이동",
+   "label": "엘리베이터",
+   "labelEn": "Elevator",
+   "type": "yesno",
+   "how": "손님이 쓰는 엘리베이터가 있는지 봐요. 1층만 쓰는 곳이면 비워 두세요.",
+   "core": true
+  },
+  {
+   "key": "elevator_door_width",
+   "group": "실내 이동",
+   "label": "엘리베이터 문 폭",
+   "labelEn": "Elevator door width",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 300,
+   "how": "문이 다 열렸을 때 폭을 재요.",
+   "core": false
+  },
+  {
+   "key": "elevator_depth",
+   "group": "실내 이동",
+   "label": "엘리베이터 안쪽 깊이",
+   "labelEn": "Elevator cabin depth",
+   "type": "number",
+   "unit": "cm",
+   "min": 50,
+   "max": 500,
+   "how": "문 안쪽에서 맞은편 벽까지 재요.",
+   "core": false
+  },
+  {
+   "key": "indoor_min_width",
+   "group": "실내 이동",
+   "label": "실내 통로에서 가장 좁은 폭",
+   "labelEn": "Narrowest indoor passage",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 1000,
+   "how": "손님이 꼭 지나가는 곳 중 가장 좁은 곳을 재요.",
+   "core": false
+  },
+  {
+   "key": "indoor_step",
+   "group": "실내 이동",
+   "label": "실내 턱 높이",
+   "labelEn": "Indoor step height",
+   "type": "number",
+   "unit": "cm",
+   "min": 0,
+   "max": 60,
+   "how": "손님이 지나는 길의 가장 높은 턱을 재요. 없으면 0을 적어요.",
+   "core": false
+  },
+  {
+   "key": "table_clearance",
+   "group": "실내 이동",
+   "label": "테이블 아래 높이",
+   "labelEn": "Table knee clearance",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 120,
+   "how": "바닥부터 상판 아래까지 재요.",
+   "core": false
+  },
+  {
+   "key": "toilet_accessible",
+   "group": "화장실",
+   "label": "장애인 화장실",
+   "labelEn": "Accessible toilet",
+   "type": "yesno",
+   "how": "실제로 열려 있고 쓸 수 있는지 봐요. 창고로 쓰고 있으면 아니오예요.",
+   "core": true
+  },
+  {
+   "key": "toilet_door_width",
+   "group": "화장실",
+   "label": "화장실 문 폭",
+   "labelEn": "Toilet door clear width",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 300,
+   "how": "문을 활짝 열고 재요.",
+   "core": true
+  },
+  {
+   "key": "toilet_step",
+   "group": "화장실",
+   "label": "화장실 입구 턱 높이",
+   "labelEn": "Toilet step height",
+   "type": "number",
+   "unit": "cm",
+   "min": 0,
+   "max": 60,
+   "how": "턱이 없으면 0을 적어요.",
+   "core": false
+  },
+  {
+   "key": "toilet_turning",
+   "group": "화장실",
+   "label": "화장실 안 도는 공간 지름",
+   "labelEn": "Toilet turning space",
+   "type": "number",
+   "unit": "cm",
+   "min": 50,
+   "max": 400,
+   "how": "물건이 없는 바닥에서 가장 큰 원의 지름을 어림해요.",
+   "core": false
+  },
+  {
+   "key": "toilet_grab_bar",
+   "group": "화장실",
+   "label": "변기 옆 손잡이",
+   "labelEn": "Toilet grab bars",
+   "type": "yesno",
+   "how": "흔들리지 않는 손잡이가 있는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "toilet_seat_height",
+   "group": "화장실",
+   "label": "변기 높이",
+   "labelEn": "Toilet seat height",
+   "type": "number",
+   "unit": "cm",
+   "min": 20,
+   "max": 70,
+   "how": "바닥부터 앉는 면까지 재요.",
+   "core": false
+  },
+  {
+   "key": "room_accessible",
+   "group": "객실",
+   "label": "장애인 객실",
+   "labelEn": "Accessible room",
+   "type": "yesno",
+   "how": "예약할 수 있는 장애인 객실이 있는지 물어봐요.",
+   "core": false
+  },
+  {
+   "key": "room_door_width",
+   "group": "객실",
+   "label": "객실 문 폭",
+   "labelEn": "Room door clear width",
+   "type": "number",
+   "unit": "cm",
+   "min": 30,
+   "max": 300,
+   "how": "객실 문을 활짝 열고 재요.",
+   "core": false
+  },
+  {
+   "key": "bed_height",
+   "group": "객실",
+   "label": "침대 높이",
+   "labelEn": "Bed height",
+   "type": "number",
+   "unit": "cm",
+   "min": 10,
+   "max": 120,
+   "how": "바닥부터 매트리스 윗면까지 재요.",
+   "core": false
+  },
+  {
+   "key": "bed_side_space",
+   "group": "객실",
+   "label": "침대 옆 빈 공간 폭",
+   "labelEn": "Space beside bed",
+   "type": "number",
+   "unit": "cm",
+   "min": 0,
+   "max": 500,
+   "how": "침대 옆에서 가장 넓은 쪽 폭을 재요.",
+   "core": false
+  },
+  {
+   "key": "shower_step_free",
+   "group": "객실",
+   "label": "턱 없는 샤워실",
+   "labelEn": "Step-free shower",
+   "type": "yesno",
+   "how": "샤워하는 곳까지 턱 없이 들어갈 수 있는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "nursing_room",
+   "group": "안내와 돌봄",
+   "label": "수유실",
+   "labelEn": "Nursing room",
+   "type": "yesno",
+   "how": "문을 닫고 쓸 수 있는 수유 공간이 있는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "diaper_table",
+   "group": "안내와 돌봄",
+   "label": "기저귀 교환대",
+   "labelEn": "Diaper changing table",
+   "type": "yesno",
+   "how": "남녀 화장실이나 가족 화장실에 있는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "wheelchair_rental",
+   "group": "안내와 돌봄",
+   "label": "휠체어 빌려주기",
+   "labelEn": "Wheelchair rental",
+   "type": "yesno",
+   "how": "지금 빌릴 수 있는지 물어봐요.",
+   "core": false
+  },
+  {
+   "key": "tactile_paving",
+   "group": "안내와 돌봄",
+   "label": "점자블록",
+   "labelEn": "Tactile paving",
+   "type": "yesno",
+   "how": "입구까지 끊기지 않고 이어지는지 봐요.",
+   "core": false
+  },
+  {
+   "key": "staff_help",
+   "group": "안내와 돌봄",
+   "label": "직원 도움",
+   "labelEn": "Staff assistance",
+   "type": "yesno",
+   "how": "전화나 벨로 도움을 부탁할 수 있는지 물어봐요.",
+   "core": false
+  }
+ ]
+}
