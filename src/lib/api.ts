@@ -10,6 +10,7 @@ import type {
   TripRequest,
   TripResult,
 } from "../types";
+import { readVisitSource } from "./entry";
 import { loadSavedRoutes, saveSavedRoutes } from "./storage";
 
 const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").trim();
@@ -566,6 +567,7 @@ export async function submitReport(
     if (!payload?.data?.receiptNo) {
       throw new Error("접수 결과를 확인하지 못했어요.");
     }
+    countUsage("report");
     return payload.data as ReportReceipt;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -628,6 +630,7 @@ export async function submitFieldCheck(
     if (!payload?.data?.receiptNo) {
       throw new Error("접수 결과를 확인하지 못했어요.");
     }
+    countUsage("field_check");
     return payload.data as FieldCheckReceipt;
   } catch (error) {
     if (error instanceof DOMException) {
@@ -638,4 +641,33 @@ export async function submitFieldCheck(
     }
     throw error;
   }
+}
+
+/** 서버(backend/app/usage.py)와 같은 이름을 쓴다. */
+export type UsageEvent =
+  | "visit"
+  | "result"
+  | "fit"
+  | "save"
+  | "share"
+  | "report"
+  | "field_check";
+
+const counted = new Set<UsageEvent>();
+
+/** 웹에서 어느 단계까지 왔는지 하루 합계에 더한다. 페이지를 한 번 열 때 단계마다 한 번만 센다.
+ *  기기 번호, 검색어, 휠체어 치수는 보내지 않는다. 실패해도 화면에는 영향을 주지 않는다. */
+export function countUsage(event: UsageEvent) {
+  if (import.meta.env.VITE_TARGET !== "web" || !apiBaseUrl) return;
+  if (counted.has(event)) return;
+  counted.add(event);
+  void fetch(`${apiBaseUrl}/api/v1/usage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      event,
+      from: readVisitSource(window.location.search),
+    }),
+    keepalive: true,
+  }).catch(() => undefined);
 }

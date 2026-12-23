@@ -90,3 +90,13 @@ export function readSharedTrip(
   if (region.length < 2 || region.length > 80) return null;
   return NEEDS_OPTIONS.includes(needs) ? { region, needs } : null;
 }
+
+export type VisitSource = "direct" | "place" | "region" | "share";
+
+/** 어느 길로 들어왔는지. 검색 페이지에서 온 링크에는 from이 붙고, 공유 링크에는 가는 곳만 있다. */
+export function readVisitSource(search: string): VisitSource {
+  const params = new URLSearchParams(search);
+  const from = params.get("from");
+  if (from === "place" || from === "region") return from;
+  return params.has("region") ? "share" : "direct";
+}

@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: node --test scripts/fit.test.mjs scripts/api-network.test.mjs cloudflare/test/gateway.test.mjs
+      - run: node --test scripts/fit.test.mjs scripts/api-network.test.mjs cloudflare/test/gateway.test.mjs cloudflare/test/web.test.mjs scripts/entry.test.mjs
       - run: npm run build:web
         env:
           VITE_API_BASE_URL: https://clearroute-api.bsfire1237.workers.dev

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDialog } from "@toss/tds-mobile";
 import {
+  countUsage,
   createSavedTrip,
   deleteSavedTrip,
   disconnectAuthSession,
@@ -252,6 +253,7 @@ export default function App() {
   function changeFit(next: FitProfile) {
     setFit(next);
     saveFitProfile(next);
+    countUsage("fit");
   }
 
   async function findPlace() {
@@ -314,6 +316,7 @@ export default function App() {
     try {
       setSearchedQuery(region);
       setResponse(await recommendTrip({ ...next, region }));
+      countUsage("result");
     } catch (e) {
       setError(
         e instanceof Error
@@ -435,6 +438,7 @@ export default function App() {
       const next = [item, ...saved].slice(0, 20);
       setSaved(next);
       saveSavedRoutes(next);
+      countUsage("save");
       setMessage("이 기기에 저장했어요. 내 정보에서 다시 볼 수 있어요.");
       return;
     }
@@ -630,6 +634,7 @@ export default function App() {
         `${trip.지역} · ${NEED_LABEL[request.needs]}\n${lines}`,
         sharedTripPath(searchedQuery || trip.지역, request.needs),
       );
+      countUsage("share");
       setMessage("확인한 정보를 공유했어요.");
     } catch {
       setMessage("이 기기에서는 공유를 완료할 수 없어요.");
@@ -752,6 +757,8 @@ export default function App() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => countUsage("visit"), []);
 
   // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
   useEffect(() => {

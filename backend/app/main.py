@@ -19,13 +19,14 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import legal, user_store
+from . import legal, place_pages, user_store
 from .field_store import attach_field_checks, build_field_check, find_field_check, save_field_check
 from .measurements import STANDARD, MeasurementError
 from .report_store import find_report, save_report
 from .reports import ReportError, build_report
 from .toss_partner import TossPartnerError, exchange_login, login_enabled, messaging_enabled
 from .trip_snapshot import place_signature, weather_signature
+from .usage import UsageBody, add_usage
 
 LEGACY_DIR = Path(__file__).resolve().parents[1] / 'legacy'
 sys.path.insert(0, str(LEGACY_DIR))
@@ -39,6 +40,7 @@ app = FastAPI(
     openapi_url='/openapi.json' if ENABLE_API_DOCS else None,
 )
 app.include_router(legal.router)
+app.include_router(place_pages.router)
 origins = [item.strip() for item in os.getenv('CORS_ALLOW_ORIGINS', '').split(',') if item.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -74,6 +76,7 @@ UUID_PATTERN = re.compile(
 _request_times: dict[str, deque[float]] = defaultdict(deque)
 _report_times: dict[str, deque[float]] = defaultdict(deque)
 _auth_times: dict[str, deque[float]] = defaultdict(deque)
+_usage_times: dict[str, deque[float]] = defaultdict(deque)
 _rate_limit_lock = asyncio.Lock()
 
 
@@ -736,6 +739,17 @@ async def read_report(
     if not found:
         raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
     return {'data': found}
+
+
+@app.post('/api/v1/usage', status_code=204)
+async def count_usage(request: Request, body: UsageBody) -> Response:
+    """웹 이용 단계를 하루 합계에 1을 더한다. 누가 했는지는 남기지 않는다."""
+    await _enforce_limit(request, _usage_times, RATE_LIMIT_WINDOW_SECONDS, RATE_LIMIT_REQUESTS, '요청이 너무 많아요.')
+    try:
+        await asyncio.wait_for(asyncio.to_thread(add_usage, body.event, body.source), timeout=10)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 기록하지 못했어요.') from exc
+    return Response(status_code=204)
 
 
 @app.get('/api/v1/measurement-standard')
