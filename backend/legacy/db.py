@@ -19,6 +19,8 @@ from typing import Any
 
 import psycopg2
 
+import regions
+
 # 접속 정보는 모두 환경변수로 주입한다. 소스에는 어떤 비밀값도 두지 않는다.
 CONN = dict(
     host=os.environ.get("SUPABASE_HOST", "aws-1-ap-northeast-2.pooler.supabase.com").strip(),
@@ -70,6 +72,15 @@ def diaper_stations(sigungu: str, limit: int = 5, sido: str = ""):
         return []
 
 
+def _serves(row, sigungu: str, sido: str) -> bool:
+    """이동지원센터 행이 이 시군구를 운행하는지 이름과 운행지역 글로 판단한다."""
+    name, area = str(row[0] or ""), str(row[4] or "")
+    if "광역" in name or any(word in area for word in ("전역", "전지역", "전 지역", "도내")):
+        return True
+    stem = sigungu[:-1] if len(sigungu) >= 3 else sigungu
+    return bool(stem) and (stem in area or stem in name)
+
+
 def transport_center(sigungu: str, sido: str = ""):
     """방문 지역의 교통약자 이동지원센터(장애인콜택시)를 찾는다.
 
@@ -100,8 +111,9 @@ def transport_center(sigungu: str, sido: str = ""):
             cur.execute(base + " and (sigungu is null or sigungu = '')" + order, (sido,))
             rows = cur.fetchall()[:3]
         if not rows:
+            # 다른 시군구에 등록된 센터는 이 지역까지 운행한다고 적힌 경우에만 보여준다.
             cur.execute(base + order, (sido,))
-            rows = cur.fetchall()[:3]
+            rows = [row for row in cur.fetchall() if _serves(row, sigungu, sido)][:3]
 
         c.close()
         return [
@@ -223,6 +235,35 @@ def nearby_accessibility_places(
         return places, len(places)
     except Exception:
         return [], 0
+
+
+def region_accessibility_places(sido: str, sigungu: str, category: str, limit: int = 400) -> list[dict[str, Any]]:
+    """시군구 안에 적재된 장소를 모두 가져온다.
+
+    적재된 sido 열은 옛 규칙으로 잘못 바뀐 행이 있을 수 있어(전남이 광주로 저장됨),
+    원문 주소의 첫 낱말로 시도를 확인한다.
+    """
+    try:
+        conn = _connect()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select content_id, content_type_id, category, title, address,
+                       longitude, latitude, image_url, phone, accessibility, source_fetched_at
+                from accessibility_places
+                where category = %s
+                  and split_part(address, ' ', 1) = any(%s)
+                  and (sigungu = %s or split_part(address, ' ', 2) = %s)
+                order by content_id
+                limit %s
+                """,
+                (category, regions.address_prefixes(sido), sigungu, sigungu, limit),
+            )
+            rows = cur.fetchall()
+        conn.close()
+        return [_row_to_place(row) for row in rows]
+    except Exception:
+        return []
 
 
 def find_accessibility_destination(query: str, limit: int = 10) -> list[dict[str, Any]]:

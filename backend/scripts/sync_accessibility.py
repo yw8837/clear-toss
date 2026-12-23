@@ -61,6 +61,7 @@ sys.path.insert(0, str(LEGACY))
 
 import apis  # noqa: E402
 import db  # noqa: E402
+import regions  # noqa: E402
 
 SCHEMA_PATH = BACKEND / "sql" / "001_accessibility_places.sql"
 
@@ -73,27 +74,6 @@ DEFAULT_AREAS = [
 # 기본으로 적재한다. 행사·여행코스·레포츠·쇼핑도 필요해지면 --categories로 명시해
 # 같은 도구에서 추가 적재할 수 있다.
 DEFAULT_CATEGORIES = ["관광지", "문화시설", "음식점", "숙박"]
-
-_SIDO_ALIASES = {
-    "서울": "서울특별시", "서울특별시": "서울특별시",
-    "부산": "부산광역시", "부산광역시": "부산광역시",
-    "대구": "대구광역시", "대구광역시": "대구광역시",
-    "인천": "인천광역시", "인천광역시": "인천광역시",
-    "광주": "광주광역시", "광주광역시": "광주광역시",
-    "대전": "대전광역시", "대전광역시": "대전광역시",
-    "울산": "울산광역시", "울산광역시": "울산광역시",
-    "세종": "세종특별자치시", "세종특별자치시": "세종특별자치시",
-    "경기": "경기도", "경기도": "경기도",
-    "강원": "강원특별자치도", "강원도": "강원특별자치도", "강원특별자치도": "강원특별자치도",
-    "충북": "충청북도", "충청북도": "충청북도",
-    "충남": "충청남도", "충청남도": "충청남도",
-    "전북": "전북특별자치도", "전라북도": "전북특별자치도", "전북특별자치도": "전북특별자치도",
-    "전남": "전라남도", "전라남도": "전라남도",
-    "경북": "경상북도", "경상북도": "경상북도",
-    "경남": "경상남도", "경상남도": "경상남도",
-    "제주": "제주특별자치도", "제주도": "제주특별자치도", "제주특별자치도": "제주특별자치도",
-}
-
 
 def log(message: str) -> None:
     """비밀값 없이 사람이 이해할 수 있는 진행 메시지만 남긴다."""
@@ -108,17 +88,15 @@ def normalize_text(value: str | None) -> str:
 def split_address(address: str | None, fallback_area: str) -> tuple[str, str]:
     """주소에서 표준 시도와 시군구를 뽑는다.
 
-    공공데이터에 드물게 '전남광주통합특별시' 같은 비표준 표기가 섞여 있어도,
-    광주라는 핵심 지명을 기준으로 정상화한다.
+    '전남광주통합특별시'는 시군구를 보고 옛 광주와 전남 중 어디인지 정한다.
     """
     raw = (address or "").strip()
     parts = raw.split()
     first = parts[0] if parts else ""
 
-    if "광주" in first and "광주" in first.replace("광주광역시", ""):
-        sido = "광주광역시"
-    else:
-        sido = _SIDO_ALIASES.get(first) or _SIDO_ALIASES.get(fallback_area) or first
+    sido = regions.normalize_sido(first, raw)
+    if sido not in regions.SIGUNGU:
+        sido = regions.normalize_sido(fallback_area) or first
     sigungu = parts[1] if len(parts) > 1 else ""
     return sido, sigungu
 
