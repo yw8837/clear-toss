@@ -3,7 +3,8 @@
 """한국관광공사 무장애 여행정보를 Supabase에 수동 적재한다.
 
 이 프로그램은 앱 요청 중에 공공 API를 반복 호출하지 않도록, 필요한 사람이 필요할
-때만 실행하는 데이터 갱신 도구다. 자동 스케줄이나 특정 AI 서비스에 의존하지 않는다.
+때 실행하는 데이터 갱신 도구다. 매일 바뀐 곳만 받는 자동 실행은
+.github/workflows/sync-accessibility.yml이 맡는다.
 
 기본 사용법
 -----------
@@ -17,6 +18,11 @@ python scripts/sync_accessibility.py --areas 서울,부산 --categories 관광�
 모든 제공 유형까지 넓혀 적재
 ----------------------------
 python scripts/sync_accessibility.py --categories 관광지,문화시설,행사,여행코스,레포츠,숙박,쇼핑,음식점
+
+바뀐 곳만 갱신 (매일 자동 실행용)
+----------------------------------
+python scripts/sync_accessibility.py --changed-since auto
+python scripts/sync_accessibility.py --changed-since 20261201
 
 갱신 전 목록만 확인
 --------------------
@@ -36,7 +42,7 @@ SUPABASE_DB    선택, 기본값 postgres
 * content_id를 기본키로 사용해 같은 장소를 여러 번 넣지 않는다.
 * 한 장소의 상세 접근성은 없더라도 목록은 보관한다. 앱에서는 '미검증'으로 판단한다.
 * 중간에 멈춰도 다시 실행하면 upsert로 이어서 갱신할 수 있다.
-* 실패한 장소는 기록만 남기고 전체 갱신을 중단하지 않는다.
+* 실패한 장소는 기록만 남기고 전체 갱신을 중단하지 않는다. 이미 가진 정보도 지우지 않는다.
 * API 키·DB 비밀번호는 코드·로그·Git에 절대 기록하지 않는다.
 """
 
@@ -50,7 +56,7 @@ import sys
 import time
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -162,7 +168,7 @@ def list_unique_places(areas: list[str], categories: list[str], page_size: int, 
 def fetch_detail(row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], str | None]:
     """한 장소의 상세 접근성을 가져온다. 실패해도 목록 행은 반환한다."""
     try:
-        detail = apis.accessibility_detail(str(row["id"]))
+        detail = apis.accessibility_detail(str(row["id"]), strict=True)
         return row, detail, None
     except Exception as exc:  # noqa: BLE001
         # 예외 자체는 로그에만 쓰고 비밀값·전체 응답 본문은 남기지 않는다.
@@ -206,6 +212,73 @@ def finish_run(conn, run_id: uuid.UUID, status: str, stats: Counter[str], error_
             ),
         )
     conn.commit()
+
+
+def resolve_since(conn, value: str) -> str:
+    """'auto'면 마지막으로 성공한 갱신의 하루 전부터 다시 본다. 날짜 경계에서 놓치지 않기 위해서다."""
+    if value != "auto":
+        return datetime.strptime(value, "%Y%m%d").strftime("%Y%m%d")
+    with conn.cursor() as cur:
+        # 일부 지역이나 유형만 갱신한 기록은 기준으로 삼지 않는다. 나머지 변경을 놓치기 때문이다.
+        cur.execute(
+            """
+            select max(started_at) from accessibility_sync_runs
+            where status = 'completed'
+              and jsonb_array_length(requested_scope->'areas') in (0, %s)
+              and requested_scope->'categories' @> %s::jsonb
+            """,
+            (len(DEFAULT_AREAS), json.dumps(DEFAULT_CATEGORIES, ensure_ascii=False)),
+        )
+        last = cur.fetchone()[0]
+    if last is None:
+        raise SystemExit("성공한 갱신 기록이 없습니다. 먼저 옵션 없이 전체 적재를 한 번 실행하세요.")
+    kst = timezone(timedelta(hours=9))
+    return (last.astimezone(kst) - timedelta(days=1)).strftime("%Y%m%d")
+
+
+def run_changed(args: argparse.Namespace) -> int:
+    """바뀐 장소만 다시 받는다. 하나라도 실패하면 다음 실행이 같은 기간을 다시 본다."""
+    require_env()
+    names = {apis.CTYPE[name]: name for name in (args.categories or DEFAULT_CATEGORIES)}
+    conn = db._connect()
+    run_id: uuid.UUID | None = None
+    stats: Counter[str] = Counter()
+    try:
+        if not args.dry_run:
+            apply_schema(conn)
+        since = resolve_since(conn, args.changed_since)
+        changed = [row for row in apis.changed_places(since) if row["id"] and int(row["type"] or 0) in names]
+        hidden = [str(row["id"]) for row in changed if row["hidden"]]
+        shown = [row for row in changed if not row["hidden"]]
+        for row in shown:
+            row["_sync_category"] = names[int(row["type"])]
+        stats["listed"] = len(changed)
+        log(f"{since} 이후 바뀐 곳: 갱신 {len(shown)}곳, 공개 중단 {len(hidden)}곳")
+        if args.dry_run:
+            return 0
+
+        run_id = start_run(conn, [], list(names.values()))
+        for row, detail, error in detail_rows(shown, args.workers):
+            if error:
+                stats["failed"] += 1
+                continue
+            with conn, conn.cursor() as cur:
+                upsert_place(cur, row, detail)
+            stats["detailed"] += 1
+            stats["upserted"] += 1
+        with conn, conn.cursor() as cur:
+            cur.execute("delete from accessibility_places where content_id = any(%s)", (hidden,))
+        status = "failed" if stats["failed"] else "completed"
+        finish_run(conn, run_id, status, stats, "일부 상세 조회 실패" if stats["failed"] else None)
+        log(f"완료: 저장 {stats['upserted']} · 공개 중단 {len(hidden)} · 실패 {stats['failed']}")
+        return 1 if stats["failed"] else 0
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        if run_id:
+            finish_run(conn, run_id, "failed", stats, type(exc).__name__)
+        raise
+    finally:
+        conn.close()
 
 
 def upsert_place(cur, row: dict[str, Any], detail: dict[str, Any]) -> None:
@@ -287,14 +360,17 @@ def run_sync(args: argparse.Namespace) -> int:
         with conn.cursor() as cur:
             for index, (row, detail, error) in enumerate(detail_rows(listed, args.workers), start=1):
                 if error:
+                    # 상세를 못 받았을 때 빈 값으로 덮어쓰면 기존 접근성 정보가 사라진다.
                     stats["failed"] += 1
-                else:
-                    stats["detailed"] += 1
+                    continue
+                stats["detailed"] += 1
                 try:
+                    cur.execute("savepoint place")
                     upsert_place(cur, row, detail)
                     stats["upserted"] += 1
                 except Exception as exc:  # noqa: BLE001
-                    conn.rollback()
+                    # 이 장소만 되돌린다. 전체를 되돌리면 아직 확정하지 않은 앞 장소들도 사라진다.
+                    cur.execute("rollback to savepoint place")
                     stats["failed"] += 1
                     log(f"저장 실패: {row.get('title') or row.get('id')} ({type(exc).__name__})")
                     continue
@@ -337,9 +413,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-items", type=int, help="지역·유형별 최대 목록 수. 시험 적재용")
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 9), metavar="1..8", help="상세 조회 동시 수")
     parser.add_argument("--commit-every", type=int, default=25, choices=range(1, 501), metavar="1..500")
+    parser.add_argument("--changed-since", metavar="YYYYMMDD|auto", help="이 날짜 이후 바뀐 곳만 갱신")
     parser.add_argument("--dry-run", action="store_true", help="목록 수집만 하고 DB에는 쓰지 않음")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_sync(parse_args()))
+    options = parse_args()
+    raise SystemExit(run_changed(options) if options.changed_since else run_sync(options))
