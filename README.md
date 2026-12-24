@@ -35,6 +35,26 @@
 | 설정      | 기본 지도 앱, 기본 알림, 저장별 알림, 이 기기 연결 해제                          |
 | 개인정보  | 토스 필수 이름 항목은 즉시 폐기하고 앱별 `userKey`와 저장 여행만 보관            |
 
+## 현장 검증과 내 조건 맞춤
+
+| 기능 | 동작 |
+| --- | --- |
+| 내 조건 맞춤 | 휠체어·유모차 폭, 넘을 수 있는 턱 등을 적으면 장소마다 맞음·주의·안 맞음·모름을 근거와 함께 표시. 값은 기기에만 저장 |
+| 직접 잰 정보 | 측정 표준 32항목으로 접수, 검수한 기록만 공개, 확인한 사람과 날짜 표시 |
+| 주의 문장 | 공공데이터의 '출입 어려움' 같은 문장을 좋은 정보로 세지 않고 따로 표시 |
+| 웹 버전 | `npm run dev:web`, `npm run build:web`(결과 `dist-web/`). 토스 없이 동작하고 공유 링크로 같은 결과를 연다 |
+| 장소·지역 페이지 | `/place/{id}`, `/region/{시도}/{시군구}`를 서버가 HTML로 만들어 검색에 잡히게 한다. `backend/app/place_pages.py`, 사이트맵은 `/sitemap.xml` |
+| 영어 페이지 | `/en/place/{id}`, `/en/region/{busan 등}`. 잰 값은 cm와 inch로, 공공데이터는 한국어 원문과 영어 상태를 함께 표시 |
+| 영어 찾기 | `/en/find`. 도시와 종류를 고르고 cm나 inch로 적은 치수를 화면에서 비교한다. 치수는 서버로 보내지 않는다 |
+| 제보와 리워드 | `/report`에서 재야 할 곳을 고른다. 두 사람의 값이 맞으면 확인 완료, 어긋나면 모름. 리워드는 `REPORT_REWARD_WON`과 `REPORT_REWARD_BUDGET_WON`을 정해야 켜지며 송금은 하지 않는다 |
+| 시설용 화면 | `/place/{id}/manage`에서 빠진 항목 확인, 측정값 보내기, 홈페이지에 붙일 코드(`/embed/place/{id}`) 복사 |
+| 지역 검증 보고서 | `python backend/scripts/region_report.py 부산광역시 영도구 --out report.html`. 공개하지 않고 의뢰한 기관에만 준다 |
+| 이용 단계 합계 | 방문·결과·저장·제보 등을 날짜별 합계로만 센다. 사람을 구분하는 값은 저장하지 않는다. `python backend/scripts/usage_report.py` |
+| 이름 | 웹과 영어 페이지는 스텝프리 트립(StepFree Trip), 토스 앱은 콘솔 등록 이름인 클리어루트. 코드에서는 `platform.ts`의 `APP_NAME` |
+| 변경분 갱신 | `sync_accessibility.py --changed-since auto`. `.github/workflows/sync-accessibility.yml`이 매일 실행하며 `SYNC_ENABLED` 변수로 켠다 |
+
+설계와 운영 순서는 [한국형 휠더월드 1차 구현](docs/superpowers/specs/2026-12-23-korean-wheel-the-world-design.md)에 있습니다.
+
 ## 기술 구성
 
 프런트엔드는 React 18, TypeScript, Vite, 앱인토스 WebView SDK 3.0.3으로 구성합니다. 빌드는 Node.js 24 이상과 `npm ci`를 사용합니다. FastAPI는 Cloudflare Container에서 실행하고 기존 Supabase PostgreSQL을 유지합니다. 알림 작업 코드는 보존하지만 현재 `messagingEnabled=false`이며 이번 이전에서 예약 발송을 새로 활성화하지 않았습니다.
@@ -79,7 +99,8 @@ uvicorn app.main:app --reload --port 8000
 ```bash
 npm run lint
 npm run typecheck
-node --test scripts/api-network.test.mjs
+node --test scripts/api-network.test.mjs scripts/fit.test.mjs
+for f in backend/tests/test_*.py; do python3 "$f"; done
 node --test cloudflare/test/gateway.test.mjs
 python3 -m compileall -q backend/app backend/legacy backend/scripts
 python3 backend/scripts/test_auth_saved_api.py

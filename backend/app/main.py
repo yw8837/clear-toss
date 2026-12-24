@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hmac
 import json
 import os
@@ -17,13 +18,17 @@ from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import legal, user_store
+from . import legal, place_pages, rewards, user_store
+from .field_store import attach_field_checks, build_field_check, find_field_check, save_field_check
+from .measurements import STANDARD, MeasurementError
 from .report_store import find_report, save_report
 from .reports import ReportError, build_report
 from .toss_partner import TossPartnerError, exchange_login, login_enabled, messaging_enabled
 from .trip_snapshot import place_signature, weather_signature
+from .usage import UsageBody, add_usage
 
 LEGACY_DIR = Path(__file__).resolve().parents[1] / 'legacy'
 sys.path.insert(0, str(LEGACY_DIR))
@@ -37,6 +42,7 @@ app = FastAPI(
     openapi_url='/openapi.json' if ENABLE_API_DOCS else None,
 )
 app.include_router(legal.router)
+app.include_router(place_pages.router)
 origins = [item.strip() for item in os.getenv('CORS_ALLOW_ORIGINS', '').split(',') if item.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -72,6 +78,7 @@ UUID_PATTERN = re.compile(
 _request_times: dict[str, deque[float]] = defaultdict(deque)
 _report_times: dict[str, deque[float]] = defaultdict(deque)
 _auth_times: dict[str, deque[float]] = defaultdict(deque)
+_usage_times: dict[str, deque[float]] = defaultdict(deque)
 _rate_limit_lock = asyncio.Lock()
 
 
@@ -104,7 +111,9 @@ class TossUnlinkBody(BaseModel):
 async def add_security_headers(request: Request, call_next) -> Response:
     response = await call_next(request)
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
-    response.headers.setdefault('X-Frame-Options', 'DENY')
+    # 시설 홈페이지에 붙이는 안내만 다른 사이트 안에서 열린다.
+    if 'frame-ancestors *' not in response.headers.get('Content-Security-Policy', ''):
+        response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
     response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     if request.url.path in {'/terms', '/privacy'}:
@@ -589,9 +598,14 @@ async def recommend(
                 detail='추천 데이터를 지금 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
             ) from exc
 
+    # 실측값은 보관하지 않고 응답할 때마다 붙인다. 방금 검수한 '안 맞음'이 늦게 보이면 안 된다.
+    result = await asyncio.to_thread(attach_field_checks, copy.deepcopy(result))
+
     places = result.get('추천_관광지') or []
     has_support = bool(result.get('장애인콜택시'))
-    if not result.get('교통거점') and not places and not has_support:
+    if result.get('지역_후보'):
+        coverage = 'ambiguous'  # 같은 이름의 시군구가 여러 곳
+    elif not result.get('교통거점') and not places and not has_support:
         coverage = 'not_found'  # 지오코딩 실패 또는 확보 정보 없음
     elif not places:
         coverage = 'empty'  # 장소는 없지만 이동지원·날씨는 안내 가능
@@ -729,6 +743,107 @@ async def read_report(
         raise HTTPException(status_code=422, detail='접수 번호 형식이 올바르지 않아요.')
 
     found = await asyncio.to_thread(find_report, key)
+    if not found:
+        raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
+    return {'data': found}
+
+
+@app.post('/api/v1/usage', status_code=204)
+async def count_usage(request: Request, body: UsageBody) -> Response:
+    """웹 이용 단계를 하루 합계에 1을 더한다. 누가 했는지는 남기지 않는다."""
+    await _enforce_limit(request, _usage_times, RATE_LIMIT_WINDOW_SECONDS, RATE_LIMIT_REQUESTS, '요청이 너무 많아요.')
+    try:
+        await asyncio.wait_for(asyncio.to_thread(add_usage, body.event, body.source), timeout=10)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 기록하지 못했어요.') from exc
+    return Response(status_code=204)
+
+
+@app.get('/api/v1/places')
+async def read_places(
+    request: Request,
+    city: str = Query(..., max_length=20),
+    category: str = Query('관광지', max_length=20),
+) -> Response:
+    """시도와 종류로 고른 장소 목록. 휠체어 치수 같은 개인 조건은 받지 않는다."""
+    await _enforce_rate_limit(request)
+    if city not in place_pages.SIDO_BY_SLUG or category not in place_pages.CATEGORY_ORDER:
+        raise HTTPException(status_code=422, detail='지역이나 종류가 올바르지 않아요.')
+    try:
+        data = await asyncio.to_thread(place_pages.list_places, city, category)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 장소를 불러오지 못했어요.') from exc
+    return JSONResponse({'data': data}, headers={'Cache-Control': 'public, max-age=600'})
+
+
+@app.get('/api/v1/measurement-standard')
+def measurement_standard() -> dict[str, Any]:
+    """현장에서 무엇을 어떤 단위로 재는지 공개한다. 다른 기관도 같은 기준을 쓸 수 있다."""
+    return {'data': STANDARD}
+
+
+@app.get('/api/v1/report-program')
+def report_program() -> dict[str, Any]:
+    """제보 리워드 금액과 조건. 0원이면 리워드를 운영하지 않는다."""
+    return {'data': rewards.program()}
+
+
+@app.post('/api/v1/field-checks')
+async def create_field_check(
+    request: Request,
+    placeName: str = Form(..., max_length=100),
+    address: str = Form(..., max_length=200),
+    contributor: str = Form(..., max_length=20),
+    checkedOn: str = Form(..., max_length=10),
+    measurements: str = Form(..., max_length=4000),
+    contentId: str = Form('', max_length=20),
+    note: str = Form('', max_length=400),
+    reporterKey: str = Form('', max_length=40),
+    photos: list[UploadFile] = File(default=[]),
+) -> dict[str, Any]:
+    """현장에서 직접 잰 값을 접수한다. 검수 전에는 공개하지 않는다."""
+    # 로그인은 선택이다. 연결한 사람만 나중에 기여 내역을 이어 볼 수 있게 userKey를 남긴다.
+    user_key = None
+    if request.headers.get('Authorization'):
+        user_key, _ = await _authenticated_user(request)
+    await _enforce_limit(
+        request, _report_times, REPORT_LIMIT_WINDOW_SECONDS, REPORT_LIMIT_REQUESTS,
+        '짧은 시간에 제보가 많았어요. 한 시간 뒤에 다시 보낼 수 있어요.',
+    )
+    payloads: list[tuple[str, bytes]] = []
+    for upload in photos[:4]:
+        blob = await upload.read()
+        if blob:
+            payloads.append((upload.filename or '', blob))
+        await upload.close()
+    try:
+        record = build_field_check(
+            place_name=placeName, address=address, content_id=contentId, contributor=contributor,
+            checked_on=checkedOn, measurements=measurements, note=note, photos=payloads, user_key=user_key,
+            reporter_key=reporterKey,
+        )
+    except (ReportError, MeasurementError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        saved = await asyncio.wait_for(asyncio.to_thread(save_field_check, record), timeout=40)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail='지금은 저장하지 못했어요. 적은 내용은 그대로 있으니 잠시 후 다시 보내 주세요.',
+        ) from exc
+    return {'data': saved}
+
+
+@app.get('/api/v1/field-checks/{receipt_no}')
+async def read_field_check(request: Request, receipt_no: str) -> dict[str, Any]:
+    await _enforce_rate_limit(request)
+    key = receipt_no.strip().upper()
+    if not re.fullmatch(r'CF-\d{6}-[0-9A-F]{6}', key):
+        raise HTTPException(status_code=422, detail='접수 번호 형식이 올바르지 않아요.')
+    try:
+        found = await asyncio.to_thread(find_field_check, key)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='지금은 접수 상태를 확인하지 못했어요.') from exc
     if not found:
         raise HTTPException(status_code=404, detail='해당 접수 번호를 찾지 못했어요.')
     return {'data': found}

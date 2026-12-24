@@ -1,0 +1,12 @@
+{
+  "name": "스텝프리 트립 · 턱과 계단을 미리 확인하는 여행",
+  "short_name": "스텝프리 트립",
+  "lang": "ko",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f9fb",
+  "theme_color": "#f7f9fb",
+  "icons": [
+    { "src": "/clearroute-icon-600.png", "sizes": "600x600", "type": "image/png" }
+  ]
+}

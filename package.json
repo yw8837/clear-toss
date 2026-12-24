@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "dev:web": "vite dev --config vite.web.config.ts",
     "typecheck": "tsc -b",
     "verify:release-env": "node scripts/verify-release-env.mjs",
     "check:ads": "node scripts/check-ad-integration.mjs",
     "check:ad-flow": "node scripts/check-banner-ad-flow.mjs",
     "build": "npm run typecheck && npm run verify:release-env && vite build && ait build",
+    "build:web": "npm run typecheck && npm run verify:release-env && vite build --config vite.web.config.ts && node scripts/verify-web-build.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "deploy": "ait deploy"

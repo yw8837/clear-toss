@@ -1,5 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
-"""클리어루트(ClearRoute) MCP 서버 — 장벽 없는 100% 안심 코스
+"""클리어루트(ClearRoute) MCP 서버 — 장벽 없는 여행 코스
 무장애 여행정보 + 카카오맵 공공데이터를 활용해, 접근성이 검증된 여행 코스를 추천한다.
 AbleLabs · 카카오 PlayMCP (AGENTIC PLAYER 10)"""
 import os, random, re
@@ -9,10 +9,12 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-SVC = "클리어루트 - 장벽 없는 100% 안심 코스"   # PlayMCP 규격: 각 도구 description에 서비스명 포함
+SVC = "클리어루트 - 장벽 없는 여행 코스"   # PlayMCP 규격: 각 도구 description에 서비스명 포함
 _RO = dict(readOnlyHint=True, openWorldHint=True, destructiveHint=False)   # 모든 도구 외부 공공데이터 '조회'(읽기전용·비파괴). idempotentHint는 도구별 지정
 import apis
 import db
+import regions
+from access_rules import AVAILABLE, LIMITED, UNAVAILABLE, classify, clean_text
 
 mcp = FastMCP("ClearRoute", host="0.0.0.0", port=int(os.environ.get("PORT", 8000)),
               stateless_http=True, json_response=True,
@@ -20,58 +22,11 @@ mcp = FastMCP("ClearRoute", host="0.0.0.0", port=int(os.environ.get("PORT", 8000
 
 
 import math as _math
-# 주소에 적힌 시도 이름을 표준 명칭으로 다듬는다.
-# 공공데이터가 '전남광주통합특별시'처럼 실제와 다른 표기를 내려주는 경우가 있어
-# 그대로 쓰면 지역별 안내(장애인콜택시 등)가 통째로 비어 버린다.
-_SIDO_STANDARD = {
-    "서울": "서울특별시", "부산": "부산광역시", "대구": "대구광역시",
-    "인천": "인천광역시", "광주": "광주광역시", "대전": "대전광역시",
-    "울산": "울산광역시", "세종": "세종특별자치시", "경기": "경기도",
-    "강원": "강원특별자치도", "충북": "충청북도", "충남": "충청남도",
-    "전북": "전북특별자치도", "전남": "전라남도", "경북": "경상북도",
-    "경남": "경상남도", "제주": "제주특별자치도",
-}
-
-# 주소 앞머리에 붙어 나오는 별칭. 왼쪽 표기를 만나면 오른쪽 지역으로 읽는다.
-_SIDO_ALIASES = {
-    "전남광주통합특별시": "광주광역시",
-    "광주광역시": "광주광역시",
-    "강원도": "강원특별자치도",
-    "전라북도": "전북특별자치도",
-    "제주도": "제주특별자치도",
-}
 
 
 def _normalize_sido(raw: str, full_address: str = "") -> str:
     """주소에서 읽은 시도 표기를 데이터베이스와 같은 이름으로 맞춘다."""
-    raw = (raw or "").strip()
-    if not raw:
-        return ""
-
-    # 이미 알려진 별칭이면 바로 바꾼다.
-    if raw in _SIDO_ALIASES:
-        return _SIDO_ALIASES[raw]
-
-    # 표준 명칭 그대로면 그대로 쓴다.
-    if raw in _SIDO_STANDARD.values():
-        return raw
-
-    # 짧은 이름이면 표준 명칭으로 늘린다.
-    if raw in _SIDO_STANDARD:
-        return _SIDO_STANDARD[raw]
-
-    # 위 어디에도 없으면 표기 안에 지역 이름이 섞여 있는지 찾아본다.
-    # '전남광주통합특별시'처럼 두 지역명이 함께 있으면 뒤쪽을 우선한다.
-    haystack = raw or full_address
-    best_name, best_pos = "", -1
-    for short, standard in _SIDO_STANDARD.items():
-        pos = haystack.rfind(short)
-        if pos > best_pos:
-            best_name, best_pos = standard, pos
-    if best_name:
-        return best_name
-
-    return raw
+    return regions.normalize_sido(raw, full_address)
 
 
 def _haversine_m(lat1, lon1, lat2, lon2):
@@ -94,25 +49,35 @@ def _pick_transport(items, kind):
             return it
     return None
 
+ACCESS_LABEL = {
+    "wheelchair":"휠체어", "exit":"주출입구 접근", "publictransport":"대중교통 접근",
+    "parking":"장애인 주차", "restroom":"장애인 화장실", "elevator":"엘리베이터",
+    "helpdog":"안내견 동반", "braileblock":"점자블록", "guidehuman":"안내 도우미",
+    "audioguide":"음성안내", "bigprint":"큰 글씨", "braile":"점자자료",
+    "stroller":"유아차 대여", "lactationroom":"수유실", "babysparechair":"유아용 의자",
+    "brailepromotion":"점자 안내물", "guidesystem":"유도 안내 설비",
+    "signguide":"수어안내", "videoguide":"영상안내",
+    "route":"입구까지 가는 길", "promotion":"장애인 안내물",
+    "infantsfamilyetc":"영유아 편의(기타)", "handicapetc":"장애인 편의(기타)",
+    "auditorium":"장애인 관람석", "room":"장애인 객실",
+    "ticketoffice":"매표소 편의", "blindhandicapetc":"시각장애 안내", "hearinghandicapetc":"청각장애 안내",
+}
+
+
+def _access_items(acc: dict) -> list[dict]:
+    """접근성 상세 dict → 항목별 이름·원문·상태. 화면은 이 상태로 확인/주의를 나눈다."""
+    items = []
+    for key, value in (acc or {}).items():
+        text = clean_text(value)
+        if text:
+            items.append({"항목": key, "이름": ACCESS_LABEL.get(key, key),
+                          "내용": text, "상태": classify(value, key)})
+    return items
+
+
 def _summarize_access(acc: dict) -> list[str]:
-    """접근성 상세 dict → 사람이 읽는 배지 리스트"""
-    label = {
-        "wheelchair":"휠체어", "exit":"주출입구 무장애", "publictransport":"대중교통 접근",
-        "parking":"장애인 주차", "restroom":"장애인 화장실", "elevator":"엘리베이터",
-        "helpdog":"안내견 동반", "braileblock":"점자블록", "guidehuman":"안내 도우미",
-        "audioguide":"음성안내", "bigprint":"큰 글씨", "braile":"점자자료",
-        "stroller":"유아차 대여", "lactationroom":"수유실", "babysparechair":"유아용 의자",
-        "signguide":"수어안내", "videoguide":"영상안내",
-        "route":"대중교통 경로", "promotion":"장애인 안내물",
-        "infantsfamilyetc":"유아 휴게실", "handicapetc":"장애인 편의(기타)",
-        "auditorium":"장애인 관람석", "room":"장애인 객실",
-        "ticketoffice":"매표소 편의", "blindhandicapetc":"시각장애 안내", "hearinghandicapetc":"청각장애 안내",
-    }
-    out = []
-    for k, v in acc.items():
-        if v and str(v).strip():
-            out.append(f"{label.get(k, k)}: {str(v).split('_')[0].strip()}")
-    return out
+    """접근성 상세 dict → 사람이 읽는 배지 리스트(원문 전체)"""
+    return [f"{item['이름']}: {item['내용']}" for item in _access_items(acc)]
 
 
 # 접근성 '검증'의 기준이 되는 핵심 항목(이동·편의 직접 관련)
@@ -168,7 +133,14 @@ def _norm_needs(needs: str) -> str:
     return needs
 
 def _verify_score(acc: dict) -> int:
-    return sum(1 for k, v in acc.items() if k in CORE_ACCESS and v and str(v).strip())
+    """이용할 수 있다고 적힌 핵심 항목 수. '어려움', '없음'은 세지 않는다."""
+    return sum(1 for k, v in acc.items() if k in CORE_ACCESS and classify(v, k) == AVAILABLE)
+
+
+def _entrance_blocked(acc: dict, needs: str) -> bool:
+    """바퀴로 이동하는 사람이 주출입구부터 들어갈 수 없다고 적힌 곳."""
+    return needs == "휠체어" and classify(acc.get("exit"), "exit") == UNAVAILABLE
+
 
 def _verify_for(acc: dict, needs: str):
     """needs 그룹 기준 검증 통과 여부 + 점수. needs 없으면 전체 핵심 2개+."""
@@ -176,10 +148,52 @@ def _verify_for(acc: dict, needs: str):
     if not prof:
         s = _verify_score(acc)
         return s >= 2, s
-    hits = [k for k in prof["keys"] if acc.get(k) and str(acc[k]).strip()]
-    if prof["text"]:   # 휠체어: '휠체어 접근 가능' 텍스트 확인 (wheelchair 대여 항목은 무조건 인정)
+    hits = [k for k in prof["keys"] if classify(acc.get(k), k) == AVAILABLE]
+    if prof["text"]:   # 휠체어: 문장에 '휠체어'가 있어야 인정한다 (wheelchair 대여 항목은 예외)
         hits = [k for k in hits if k == "wheelchair" or prof["text"] in str(acc[k])]
-    return len(hits) >= prof["min"], len(hits)
+    return len(hits) >= prof["min"] and not _entrance_blocked(acc, needs), len(hits)
+
+
+NEEDS_KEYWORDS = {
+    "영유아": ["수유실", "유아"],
+    "휠체어": ["휠체어", "주출입구", "장애인 화장실", "엘리베이터", "장애인 주차"],
+    "임산부": ["장애인 화장실", "엘리베이터", "주출입구", "대중교통"],
+    "시각장애": ["점자", "안내견", "음성", "큰 글씨", "안내 도우미", "시각장애"],
+    "청각장애": ["수어", "영상", "청각", "안내 도우미"],
+    "고령": ["엘리베이터", "장애인 화장실", "주출입구", "휠체어", "대중교통"],
+}
+
+
+def _build_place(item: dict, acc: dict, needs: str) -> tuple[dict, bool]:
+    """장소와 접근성 상세를 앱 카드 형식으로 바꾼다.
+
+    '안심포인트'와 '접근성'에는 이용할 수 있다고 적힌 항목만 넣는다. 없거나 어렵다고
+    적힌 항목은 '주의사항'으로 나눠, 좋은 정보처럼 보이지 않게 한다.
+    """
+    ok, score = _verify_for(acc, needs)
+    items = _access_items(acc)
+    badge = lambda it: f"{it['이름']}: {it['내용']}"  # noqa: E731
+    good = [badge(it) for it in items if it["상태"] == AVAILABLE]
+    caution = [badge(it) for it in items if it["상태"] in (UNAVAILABLE, LIMITED)]
+    words = NEEDS_KEYWORDS.get(needs, [])
+    points = [b for b in good if any(w in b for w in words)] if words else []
+    place = {
+        "콘텐츠ID": str(item.get("id") or ""),
+        "이름": item.get("title") or "이름 없는 장소", "주소": item.get("addr"),
+        "좌표": {"x": item.get("mapx"), "y": item.get("mapy")},
+        "사진": item.get("image"), "전화": item.get("tel"), "거리_m": item.get("dist"),
+        "안심포인트": (points or good)[:3],   # 그룹 근거를 앞세움
+        "접근성": good,
+        "주의사항": caution,
+        "시설상태": items,
+        "검증항목수": score,
+        "검증": "한국관광공사 무장애 여행정보",
+        "정보수집일": str(item.get("source_fetched_at") or "")[:10] or None,
+    }
+    if _entrance_blocked(acc, needs):
+        place["목적지상태"] = "difficult"
+    return place, ok
+
 
 def _collect_verified(mapx, mapy, category, want, scan, needs, radius=15000):
     """좌표 반경 내에서 접근성 검증 장소를 가까운 순으로 돌려준다.
@@ -205,34 +219,37 @@ def _collect_verified(mapx, mapy, category, want, scan, needs, radius=15000):
     for it, acc in pairs:
         if len(verified) >= want:
             break
-        ok, score = _verify_for(acc, needs)
-        if not ok:                      # 그룹 기준 미충족 → 100% 안심 아님 → 제외
-            continue
-        badges = _summarize_access(acc)
-        kw = {"영유아": ["수유실", "유아"],
-              "휠체어": ["휠체어", "장애인 화장실", "엘리베이터", "장애인 주차"],
-              "임산부": ["장애인 화장실", "엘리베이터", "무장애", "대중교통"],
-              "시각장애": ["점자", "안내견", "음성", "큰 글씨", "안내요원", "시각장애"],
-              "청각장애": ["수어", "영상", "청각", "안내요원"],
-              "고령": ["엘리베이터", "장애인 화장실", "무장애", "휠체어", "대중교통"]}.get(needs, [])
-        points = [b for b in badges if any(k in b for k in kw)] if kw else []
-        verified.append({
-            "이름": it["title"], "주소": it["addr"],
-            "좌표": {"x": it.get("mapx"), "y": it.get("mapy")},
-            "사진": it.get("image"),
-            "전화": it.get("tel"),
-            "거리_m": it.get("dist"),
-            "안심포인트": (points or badges)[:3],   # 그룹 근거를 앞세움
-            "접근성": badges,
-            "검증항목수": score,
-            "검증": "한국관광공사 무장애 여행정보",
-        })
+        place, ok = _build_place(it, acc, needs)
+        if ok:                          # 그룹 기준 미충족이면 추천하지 않는다
+            verified.append(place)
     verified.sort(key=lambda p: p.get("거리_m") or 0)
     return verified, total
 
+
+def _collect_in_region(sido, sigungu, center, category, want, needs):
+    """시군구 안의 장소를 확인된 항목이 많은 순으로 돌려준다.
+
+    시청 근처부터 고르면 도심에만 몰리므로, 지역 검색에서는 확인 항목 수를 먼저 본다.
+    """
+    items = db.region_accessibility_places(sido, sigungu, category)
+    cx, cy = center
+    verified = []
+    for it in items:
+        place, ok = _build_place(it, it.get("accessibility") or {}, needs)
+        if not ok:
+            continue
+        try:
+            place["거리_m"] = _haversine_m(float(cy), float(cx), float(it["mapy"]), float(it["mapx"]))
+        except (TypeError, ValueError):
+            pass
+        verified.append(place)
+    verified.sort(key=lambda p: (-p["검증항목수"], len(p["주의사항"]), p.get("거리_m") or 0))
+    return verified[:want], len(items)
+
+
 def _build_card(r: dict) -> str:
     """추천 결과 → 카카오톡에서 읽기 좋은 카드 텍스트 (호스트 무관 표시용)"""
-    head = f"🦽 클리어루트 — {r['지역']} 무장애 안심 코스"
+    head = f"🦽 클리어루트 — {r['지역']} 무장애 여행 코스"
     if r.get("요청_니즈") and r["요청_니즈"] != "전체":
         head += f" · {r['요청_니즈']}"
     L = [head]
@@ -321,7 +338,7 @@ def _build_card(r: dict) -> str:
     if r["추천_숙박"]:
         L.append("🏨 무장애 숙소: " + " · ".join(p["이름"] for p in r["추천_숙박"]))
 
-    L.append("\n— 모두 공공데이터로 접근성이 검증된 '100% 안심' 코스입니다.")
+    L.append("\n— 공공데이터에 이용할 수 있다고 적힌 시설을 기준으로 골랐어요. 현장과 다를 수 있으니 출발 전에 전화로 확인해 주세요.")
     return "\n".join(L)
 
 def _norm_place_name(value: str) -> str:
@@ -329,30 +346,22 @@ def _norm_place_name(value: str) -> str:
 
 
 def _place_from_accessibility(item: dict, acc: dict, needs: str, *, exact: bool = False) -> tuple[dict, bool]:
-    """관광공사 콘텐츠와 접근성 상세를 앱 카드 형식으로 바꾼다."""
-    ok, score = _verify_for(acc, needs)
-    badges = _summarize_access(acc)
-    keywords = {
-        "영유아": ["수유실", "유아"],
-        "휠체어": ["휠체어", "장애인 화장실", "엘리베이터", "장애인 주차"],
-        "임산부": ["장애인 화장실", "엘리베이터", "무장애", "대중교통"],
-        "고령": ["엘리베이터", "장애인 화장실", "무장애", "휠체어", "대중교통"],
-    }.get(needs, [])
-    points = [badge for badge in badges if any(word in badge for word in keywords)] if keywords else []
-    place = {
-        "이름": item.get("title") or "이름 없는 장소",
-        "주소": item.get("addr"),
-        "좌표": {"x": item.get("mapx"), "y": item.get("mapy")},
-        "사진": item.get("image"),
-        "전화": item.get("tel"),
-        "거리_m": item.get("dist"),
-        "안심포인트": (points or badges)[:3],
-        "접근성": badges,
-        "검증항목수": score,
-        "검증": "한국관광공사 무장애 여행정보" + (" · 입력 장소 일치" if exact else ""),
-        "목적지상태": "verified" if ok else "needs_check",
-    }
+    """입력한 장소 한 곳을 카드로 바꾸고, 목적지로서의 상태를 붙인다."""
+    place, ok = _build_place(item, acc, needs)
+    if exact:
+        place["검증"] += " · 입력 장소 일치"
+    if place.get("목적지상태") != "difficult":
+        place["목적지상태"] = "verified" if ok else "needs_check"
     return place, ok
+
+
+def _destination_note(place: dict, ok: bool) -> str:
+    name = place["이름"]
+    if ok:
+        return f"'{name}'의 공공 접근성 정보를 확인했어요."
+    if place.get("목적지상태") == "difficult":
+        return f"'{name}'은 공공데이터에 휠체어로 들어가기 어렵다고 적혀 있어요. 방문 전 전화로 확인해 주세요."
+    return f"'{name}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
 
 
 def _nearby_stays(mapx, mapy, needs: str, limit: int = 3) -> list[dict]:
@@ -425,11 +434,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
         acc = matched.get("accessibility") or {}
         place, condition_verified = _place_from_accessibility(matched, acc, needs, exact=True)
         place["거리_m"] = 0
-        note = (
-            f"'{place['이름']}'의 공공 접근성 정보를 확인했어요."
-            if condition_verified
-            else f"'{place['이름']}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
-        )
+        note = _destination_note(place, condition_verified)
     else:
         # DB에 없는 장소만 실시간 보조 검색을 한다.
         target_hits = apis.kakao_search(destination, 1)
@@ -462,11 +467,7 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
             db.cache_verified_destination(matched, acc)
             place, condition_verified = _place_from_accessibility(matched, acc, needs, exact=True)
             place["거리_m"] = 0
-            note = (
-                f"'{place['이름']}'의 공공 접근성 정보를 확인했어요."
-                if condition_verified
-                else f"'{place['이름']}'은 찾았지만, 선택한 조건에 맞는 시설 정보가 충분하지 않아요. 방문 전 전화로 확인해 주세요."
-            )
+            note = _destination_note(place, condition_verified)
         else:
             # 관광공사 무장애 상세과 정확히 연결되지 않은 장소는 검증됐다고 표시하지 않는다.
             place = {
@@ -554,9 +555,29 @@ def _recommend_destination(destination: str, needs: str, date: str, origin: str)
 def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -> dict:
     """광역 지역은 검증 장소 목록을, 특정 목적지는 해당 장소 상세를 돌려준다."""
     needs = _norm_needs(needs)
-    if region.strip() not in apis.AREA:
-        return _recommend_destination(region, needs, date, origin)
-    mapx, mapy = apis.geocode(region)
+    area_key = regions.is_whole_sido(region) or region.strip()
+    sigungu_match = None
+    if area_key not in apis.AREA:
+        # '강릉', '여수'는 이름이 비슷한 장소가 아니라 그 지역 전체를 뜻한다.
+        matches = regions.find_sigungu(region)
+        if not matches:
+            return _recommend_destination(region, needs, date, origin)
+        if len(matches) > 1:
+            names = [f"{sido} {sgg}" for sido, sgg in matches]
+            msg = f"'{region}'은 여러 곳에 있어요. 어느 지역인지 골라 주세요."
+            return {"지역": region, "요청_니즈": needs or "전체", "안내": msg, "지역_후보": names,
+                    "추천_관광지": [], "추천_음식점": [], "추천_숙박": [],
+                    "표시카드": msg + "\n" + "\n".join(f" • {name}" for name in names)}
+        sigungu_match = matches[0]
+    if sigungu_match:
+        mapx, mapy = apis.geocode(f"{sigungu_match[0]} {sigungu_match[1]}청")
+        if not mapx:
+            mapx, mapy = apis.geocode(region)
+    else:
+        mapx, mapy = apis.geocode(area_key)
+    if not mapx:
+        where = sigungu_match or (regions.normalize_sido(area_key), "")
+        mapx, mapy = db.region_center(*where)
     if not mapx:
         msg = f"'{region}' 위치를 찾지 못했어요. 시·군·구나 지명으로 다시 말씀해 주세요(예: 강릉, 해운대, 서귀포)."
         return {"지역": region, "요청_니즈": needs or "전체", "안내": msg,
@@ -573,14 +594,23 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
     # 지역에 데이터가 있는데도 빈 결과가 나가는 것이 가장 큰 문제였다.
     big = 90 if needs == "영유아" else 60
     with ThreadPoolExecutor(max_workers=3) as ex:
-        f_spots = ex.submit(_collect_verified, mapx, mapy, "관광지", 6, big, needs)
-        f_foods = ex.submit(_collect_verified, mapx, mapy, "음식점", 2, 30, needs)
+        if sigungu_match:
+            center = (mapx, mapy)
+            f_spots = ex.submit(_collect_in_region, *sigungu_match, center, "관광지", 6, needs)
+            f_foods = ex.submit(_collect_in_region, *sigungu_match, center, "음식점", 2, needs)
+        else:
+            f_spots = ex.submit(_collect_verified, mapx, mapy, "관광지", 6, big, needs)
+            f_foods = ex.submit(_collect_verified, mapx, mapy, "음식점", 2, 30, needs)
         f_stays = ex.submit(_nearby_stays, mapx, mapy, needs, 3)
         spots, total = f_spots.result()
         foods, _ = f_foods.result()
         stays = f_stays.result()
 
-    # 근처에서 못 찾으면 반경을 넓혀 한 번 더 찾는다.
+    away = bool(sigungu_match and not spots)  # 아래에서 찾은 곳은 다른 시군구일 수 있다.
+    # 근처에서 못 찾으면 반경을 넓혀 한 번 더 찾는다. 시군구 검색은 시청 주변부터 다시 본다.
+    if not spots and sigungu_match:
+        spots, total_near = _collect_verified(mapx, mapy, "관광지", 6, big, needs)
+        total = max(total, total_near)
     if not spots:
         spots, total_wide = _collect_verified(
             mapx, mapy, "관광지", 6, big, needs, radius=40000
@@ -615,13 +645,15 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
         support["weather"] = apis.get_weather(mapy, mapx, date or None)
     weather = support["weather"]
 
-    n = len(spots) + len(foods) + len(stays)
+    n = len(spots) + len(foods) + sum(1 for stay in stays if stay.get("검증항목수"))
     if n == 0:
-        note = f"'{region}'에서 접근성이 검증된 장소를 찾지 못했습니다. 다른 지역(강원·경기·서울 등 데이터 풍부)을 추천드립니다."
+        note = f"'{region}'에서 이용할 수 있다고 확인된 장소를 아직 찾지 못했어요."
     elif len(spots) < 2:
-        note = f"'{region}'은 접근성 검증 장소가 적어 코스가 제한적입니다(검증 {n}곳). 검증된 곳만 안내합니다."
+        note = f"'{region}'은 확인된 장소가 적어요({n}곳). 확인된 곳만 보여드려요."
+    elif away:
+        note = f"{sigungu_match[1]}에서는 이용할 수 있다고 적힌 관광지를 찾지 못했어요. 가까운 다른 지역을 보여드려요."
     else:
-        note = f"모두 핵심 접근성(휠체어·화장실·주차 등)이 2개 이상 확인된 '100% 안심' 장소입니다.{' (조건: '+needs+')' if needs else ''}"
+        note = f"공공데이터에 이용할 수 있다고 적힌 시설을 기준으로 골랐어요.{' (조건: '+needs+')' if needs else ''}"
 
     result = {
         "지역": region,
@@ -633,11 +665,21 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
         "여행일_날씨": weather,
         "안내": note,
     }
+    if away and spots:
+        result["다른_지역"] = True
 
     # 코스 지역 행정구역 (시도/시군구)
-    parts = spots[0]["주소"].split() if spots else []
-    sido = _normalize_sido(parts[0] if parts else "", " ".join(parts))
-    sgg = parts[1] if len(parts) > 1 else ""
+    if sigungu_match:
+        sido, sgg = sigungu_match
+        # 이동지원은 추천 장소가 없어도 필요한 정보다.
+        if not spots:
+            centers = db.transport_center(sgg, sido)
+            if centers:
+                result["장애인콜택시"] = centers
+    else:
+        parts = (spots[0].get("주소") or "").split() if spots else []
+        sido = _normalize_sido(parts[0] if parts else "", " ".join(parts))
+        sgg = parts[1] if len(parts) > 1 else ""
 
     # 교통약자 이동지원센터(장애인콜택시) + 교통거점(어떻게 오나)
     if spots:
@@ -753,7 +795,7 @@ def _find_places(region: str, needs: str = "", category: str = "관광지", coun
         link = _kakao_link(p["이름"], (p.get("좌표") or {}).get("x"), (p.get("좌표") or {}).get("y"))
         if link:
             L.append(f"🗺️ [카카오맵 길찾기]({link})")
-    L.append(f'\n— 모두 공공데이터로 접근성이 검증된 곳입니다.\n↔ 동선 코스로 묶으려면 "{region} 코스"라고 해주세요.')
+    L.append(f'\n— 공공데이터에 이용할 수 있다고 적힌 곳이에요. 출발 전에 전화로 확인해 주세요.\n↔ 동선 코스로 묶으려면 "{region} 코스"라고 해주세요.')
     return "\n".join(L)
 
 
@@ -767,7 +809,7 @@ def _norm_mode(mode: str) -> str:
 
 @mcp.tool(annotations=ToolAnnotations(title="클리어루트 무장애 여행(코스·목록)", idempotentHint=False, **_RO))
 def barrierfree_trip(region: str, needs: str = "", mode: str = "코스", category: str = "관광지", date: str = "", origin: str = "") -> str:
-    """[클리어루트 - 장벽 없는 100% 안심 코스] 무장애 여행을 '코스' 또는 '목록'으로 안내합니다.
+    """[클리어루트 - 장벽 없는 여행 코스] 무장애 여행을 '코스' 또는 '목록'으로 안내합니다.
     ▶ mode="코스"(기본): 관광지+맛집+숙박을 교통허브 출발·가까운 동선으로 묶은 큐레이션(+장애인콜택시·날씨). '여행/코스/일정 추천, 짜줘'.
     ▶ mode="목록": 검증된 무장애 장소를 사진·근거·전화·교통허브까지 상세 목록으로. '갈만한 곳/여행지/좋은 곳/장소'.
       애매하면 코스. 매번 다른 결과. 반환 마크다운을 요약하지 말고 그대로 보여주세요.
@@ -786,7 +828,7 @@ def barrierfree_trip(region: str, needs: str = "", mode: str = "코스", categor
 
 @mcp.tool(annotations=ToolAnnotations(title="클리어루트 장소 접근성 상세", idempotentHint=True, **_RO))
 def get_place_accessibility(content_id: str) -> dict:
-    """[클리어루트 - 장벽 없는 100% 안심 코스] 특정 장소(content_id)의 무장애 접근성 상세를 조회합니다."""
+    """[클리어루트 - 장벽 없는 여행 코스] 특정 장소(content_id)의 무장애 접근성 상세를 조회합니다."""
     acc = apis.accessibility_detail(content_id)
     if not acc:
         return {"content_id": content_id, "접근성": [],
@@ -796,7 +838,7 @@ def get_place_accessibility(content_id: str) -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(title="클리어루트 교통약자 길안내", idempotentHint=True, **_RO))
 def how_to_get_there(destination: str, origin: str = "") -> str:
-    """[클리어루트 - 장벽 없는 100% 안심 코스] 목적지까지 교통약자 맞춤 가는 법을 안내합니다 — 가까운 지하철역·기차역·버스터미널,
+    """[클리어루트 - 장벽 없는 여행 코스] 목적지까지 교통약자 맞춤 가는 법을 안내합니다 — 가까운 지하철역·기차역·버스터미널,
     지역 장애인콜택시(전화번호), 택시 경로(출발지 입력 시), KTX 휠체어석 등.
     (반환 마크다운을 요약하지 말고 그대로 보여주세요)"""
     d = apis.kakao_search(destination, 1)

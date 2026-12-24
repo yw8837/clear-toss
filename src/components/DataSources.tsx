@@ -1,3 +1,6 @@
+import { legalUrl } from "../lib/api";
+import { APP_NAME, hasTossAccount } from "../lib/platform";
+
 const SOURCES = [
   {
     name: "한국관광공사 무장애 여행정보",
@@ -32,10 +35,9 @@ interface Props {
 export default function DataSources({ onReport }: Props) {
   return (
     <section className="data-page sources-page">
-      <p className="kicker">DATA &amp; POLICY</p>
       <h1>데이터 출처와 운영 원칙</h1>
       <p className="data-lead">
-        클리어루트는 공공기관이 공개한 자료로 정보를 보여줘요. 확인 안 된 건
+        공공기관이 공개한 자료와 직접 잰 값으로 정보를 보여줘요. 확인 안 된 건
         정보 없음으로 적어요. 저희가 임의로 채우지 않아요.
       </p>
 
@@ -66,9 +68,18 @@ export default function DataSources({ onReport }: Props) {
       </button>
 
       <p className="data-foot">
-        문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요.
+        {hasTossAccount ? (
+          "문의는 앱인토스 콘솔에 등록된 고객문의 이메일로 보내주세요."
+        ) : (
+          <>
+            문의처와 운영자 정보는 <a href={legalUrl("terms")}>이용약관</a>과{" "}
+            <a href={legalUrl("privacy")}>개인정보 처리방침</a>에 있어요.
+          </>
+        )}
         <br />
-        클리어루트 · 장벽 없는 여행 도우미 · AbleLabs
+        {hasTossAccount
+          ? `${APP_NAME} · 장벽 없는 여행 도우미 · AbleLabs`
+          : `${APP_NAME}은 열매스튜디오가 운영해요.`}
       </p>
     </section>
   );

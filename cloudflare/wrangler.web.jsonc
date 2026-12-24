@@ -1,0 +1,18 @@
+{
+  // 웹 화면을 올리는 Worker. 운영 API(wrangler.jsonc)와 따로 배포한다.
+  // 장소·지역 페이지는 API Worker가 만들므로 API를 먼저 배포해야 한다.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "clearroute-web",
+  "account_id": "af385f37874c9f51f2c40c35c9a92986",
+  "main": "web.mjs",
+  "compatibility_date": "2026-09-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "services": [{ "binding": "API", "service": "clearroute-api" }],
+  "assets": {
+    "directory": "../dist-web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/place/*", "/embed/*", "/report", "/report/*", "/region", "/region/*", "/en/*", "/sitemap.xml", "/robots.txt", "/terms", "/privacy"]
+  }
+}

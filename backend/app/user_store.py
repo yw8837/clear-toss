@@ -179,13 +179,17 @@ def revoke_session(token: str) -> None:
 
 
 def unlink_user(user_key: int) -> None:
-    """토스에서 연결을 끊으면 세션과 저장 여행을 모두 삭제한다."""
+    """토스에서 연결을 끊으면 세션과 저장 여행을 삭제하고 현장 기록과의 연결을 지운다."""
     try:
         conn = _connect()
         _ensure_schema(conn)
         with conn.cursor() as cur:
             cur.execute("delete from saved_trips where user_key=%s", (user_key,))
             cur.execute("delete from app_sessions where user_key=%s", (user_key,))
+            # 현장 기록은 장소 정보로 남기되 누가 보냈는지는 지운다.
+            cur.execute("select to_regclass('field_checks')")
+            if (cur.fetchone() or [None])[0]:
+                cur.execute("update field_checks set user_key=null where user_key=%s", (user_key,))
             cur.execute(
                 "update app_users set unlinked_at=now(), updated_at=now() where user_key=%s",
                 (user_key,),

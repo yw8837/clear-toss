@@ -40,7 +40,7 @@ def _document_page(title: str, summary: str, sections: tuple[tuple[str, str], ..
     ul {{ margin: 0; padding-left: 22px; }}
     section {{ padding: 24px 0; border-top: 1px solid #e5e8eb; }}
     .summary {{ max-width: 620px; font-size: 17px; }}
-    .meta {{ margin-top: 16px; color: #6b7684; font-size: 14px; }}
+    .meta {{ margin-top: 16px; color: #4e5968; font-size: 14px; }}
     .notice {{ padding: 16px 18px; border-radius: 14px; background: #e8f3ff; color: #1b64da; }}
     a {{ color: #1b64da; }}
     nav {{ display: flex; gap: 16px; margin-top: 28px; }}
@@ -73,7 +73,7 @@ def terms_page() -> HTMLResponse:
         (
             (
                 "1. 목적과 운영자",
-                f"<p>이 약관은 {OPERATOR_NAME}(이하 ‘운영자’)가 앱인토스에서 제공하는 클리어루트 서비스의 이용 조건을 정합니다.</p>"
+                f"<p>이 약관은 {OPERATOR_NAME}(이하 ‘운영자’)가 앱인토스에서 제공하는 클리어루트와 웹에서 제공하는 같은 서비스인 스텝프리 트립(StepFree Trip)의 이용 조건을 정합니다.</p>"
                 f"<p>사업자등록번호: {BUSINESS_NUMBER}<br />문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
             ),
             (
@@ -122,14 +122,16 @@ def privacy_page() -> HTMLResponse:
         (
             (
                 "1. 개인정보 처리자",
-                f"<p>처리자: {OPERATOR_NAME}<br />사업자등록번호: {BUSINESS_NUMBER}<br />개인정보 문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
+                f"<p>적용 서비스: 앱인토스의 클리어루트, 웹의 스텝프리 트립(StepFree Trip)<br />처리자: {OPERATOR_NAME}<br />사업자등록번호: {BUSINESS_NUMBER}<br />개인정보 문의: <a href=\"mailto:{CONTACT_EMAIL}\">{CONTACT_EMAIL}</a></p>",
             ),
             (
                 "2. 처리하는 정보",
                 "<ul>"
                 "<li>토스 로그인: 앱별 userKey, 로그인 세션 발급·만료 정보</li>"
+                "<li>웹 이용 단계 합계: 날짜별 방문, 결과 보기, 저장, 제보 횟수와 들어온 길. 누가 이용했는지는 저장하지 않으며 휠체어 치수와 검색어는 이 집계에 넣지 않습니다</li>"
                 "<li>여행 저장: 지역, 여행 조건, 날짜, 추천 결과, 날씨·장소 알림 설정</li>"
                 "<li>정보 제보: 장소명, 주소·좌표, 시설 확인 내용, 설명, 선택적으로 첨부한 사진</li>"
+                "<li>현장 측정 기록: 장소명, 주소, 측정값, 확인한 날짜, 방문자·시설 구분, 설명, 선택적으로 첨부한 사진. 같은 사람의 제보를 두 번 세지 않으려고 이 기기에서 만든 무작위 번호, 토스 계정을 연결한 상태에서 보내면 userKey</li>"
                 "<li>서비스 보호: 접속 IP를 이용한 일시적 요청 횟수 제한과 서버 접속 기록</li>"
                 "</ul>"
                 "<p class=\"notice\">토스 로그인 필수 항목인 이름은 암호화된 상태로 서버에 전달될 수 있지만, 클리어루트는 이름을 복호화·이용·저장하지 않고 해당 응답에서 즉시 폐기합니다. 토스 AccessToken도 userKey 확인에만 일시 사용하고 저장하지 않습니다.</p>",
@@ -146,6 +148,7 @@ def privacy_page() -> HTMLResponse:
                 "<li>userKey와 저장 여행: 토스 연결 해제, 약관 철회, 토스 탈퇴 또는 이용자 삭제 요청 시까지</li>"
                 "<li>메모리의 요청 횟수 기록: 최대 1시간</li>"
                 "<li>정보 제보: 검수와 정보 제공 목적 달성 시까지. 법령상 보존 의무가 있으면 해당 기간까지</li>"
+                "<li>현장 측정 기록: 정보 제공 목적 달성 시까지. 토스 연결을 해제하면 기록에서 userKey를 지웁니다</li>"
                 "</ul>"
                 "<p>보유 기간이 끝난 정보는 복구하기 어렵도록 삭제합니다.</p>",
             ),

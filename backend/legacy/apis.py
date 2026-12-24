@@ -53,6 +53,34 @@ def _get(url, params):
             continue
     return [], 0   # 2회 다 실패 → 빈 결과 (호출 하나가 전체 추천을 죽이지 않도록)
 
+class UpstreamError(RuntimeError):
+    """공공 API가 결과를 주지 못했다. '결과가 0건'과 구분하기 위해 쓴다."""
+
+
+def get_strict(url, params):
+    """_get과 같지만 실패를 빈 결과로 바꾸지 않고 알린다. 적재 도구가 쓴다.
+
+    실패를 '정보 없음'으로 저장하면 이미 가진 접근성 정보가 지워지기 때문이다.
+    """
+    p = {"serviceKey":DATA_KEY,"MobileOS":"ETC","MobileApp":"clearroute","_type":"json", **params}
+    for attempt in range(2):
+        try:
+            with _upstream_gate:
+                r = requests.get(url, params=p, timeout=15)
+            response = r.json()["response"]
+            code = str(response["header"]["resultCode"])
+            if code != "0000":
+                raise UpstreamError(f"resultCode {code}")
+            body = response["body"]
+            items = body.get("items")
+            rows = items.get("item", []) if items else []
+            return ([rows] if isinstance(rows, dict) else rows), int(body.get("totalCount", 0) or 0)
+        except Exception as exc:
+            # 주소에 키가 들어 있으므로 원래 예외 문구를 그대로 넘기지 않는다.
+            reason = str(exc) if isinstance(exc, UpstreamError) else type(exc).__name__
+    raise UpstreamError(reason) from None
+
+
 def search_places(area, content_type="관광지", rows=20, page=1):
     """지역의 무장애 장소 목록 (관광지/음식점/숙박 등)"""
     items, total = _get(f"{BARRIER}/areaBasedList2", {
@@ -63,6 +91,25 @@ def search_places(area, content_type="관광지", rows=20, page=1):
              "title":i.get("title"), "addr":i.get("addr1"),
              "mapx":i.get("mapx"), "mapy":i.get("mapy"),
              "image":i.get("firstimage"), "tel":i.get("tel")} for i in items], total
+
+def changed_places(since, page_size=100):
+    """since(YYYYMMDD) 이후 바뀐 무장애 장소. 최근에 바뀐 것부터 받다가 그 전 날짜가 나오면 멈춘다."""
+    page = 1
+    while True:
+        items, total = get_strict(f"{BARRIER}/areaBasedSyncList2", {
+            "numOfRows": page_size, "pageNo": page, "arrange": "C"})   # C = 수정일순
+        for i in items:
+            if str(i.get("modifiedtime") or "")[:8] < since:
+                return
+            yield {"id": i.get("contentid"), "type": i.get("contenttypeid"),
+                   "title": i.get("title"), "addr": i.get("addr1"),
+                   "mapx": i.get("mapx"), "mapy": i.get("mapy"),
+                   "image": i.get("firstimage"), "tel": i.get("tel"),
+                   "hidden": str(i.get("showflag", "1")) == "0"}
+        if not items or page * page_size >= total:
+            return
+        page += 1
+
 
 def geocode(region):
     """지역명 → 좌표(경도x, 위도y). '강원'·'강릉'·'해운대' 등 시도/시군구/지명 모두 인식."""
@@ -128,9 +175,9 @@ def search_by_location(mapx, mapy, content_type="관광지", radius=10000, rows=
                     "tel":i.get("tel"), "dist":dist})
     return out, total
 
-def accessibility_detail(content_id):
+def accessibility_detail(content_id, strict=False):
     """장소의 무장애 접근성 상세 (휠체어·장애인화장실·주차·시각장애견 등)"""
-    items, _ = _get(f"{BARRIER}/detailWithTour2", {"contentId": content_id})
+    items, _ = (get_strict if strict else _get)(f"{BARRIER}/detailWithTour2", {"contentId": content_id})
     it = items[0] if items else {}
     skip = {"contentid","serviceid","cpyrhtDivCd"}
     return {k:v for k,v in it.items() if v and str(v).strip() and k not in skip}

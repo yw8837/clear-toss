@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDialog } from "@toss/tds-mobile";
 import {
+  countUsage,
   createSavedTrip,
   deleteSavedTrip,
   disconnectAuthSession,
@@ -14,8 +15,22 @@ import {
   type ReportLocation,
 } from "./lib/api";
 import { sortByDetails, spacePlaceName } from "./lib/detail";
-import { resolveEntryPath } from "./lib/entry";
 import {
+  checkFit,
+  EMPTY_FIT,
+  fitRank,
+  hasFitProfile,
+  type FitProfile,
+} from "./lib/fit";
+import {
+  readMeasureLink,
+  readSharedTrip,
+  resolveEntryPath,
+  sharedTripPath,
+} from "./lib/entry";
+import {
+  APP_NAME,
+  hasTossAccount,
   openExternal,
   readInitialSchemeUrl,
   requestAlertAgreement,
@@ -33,18 +48,25 @@ import {
 } from "./lib/auth";
 import {
   loadAppSettings,
+  loadFitProfile,
   loadProfile,
   loadSavedRoutes,
   saveAppSettings,
+  saveFitProfile,
   saveProfile,
   saveSavedRoutes,
   savedRoutesAreAccountCache,
   type AppSettings,
 } from "./lib/storage";
 import CoverageNotice from "./components/CoverageNotice";
+import WebHome from "./components/WebHome";
 import DataInfo from "./components/DataInfo";
 import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
+import FieldCheckSheet from "./components/FieldCheckSheet";
+import FitProfileEditor from "./components/FitProfileEditor";
+import { moveRadio } from "./lib/a11y";
+import { FitPanel, PlaceEvidence } from "./components/PlaceEvidence";
 import AppBannerAd from "./components/AppBannerAd";
 import {
   DETAIL_OPTIONS,
@@ -54,6 +76,7 @@ import {
   type Coverage,
   type DetailOption,
   type Need,
+  type Place,
   type RecommendationResponse,
   type SavedRoute,
   type TripRequest,
@@ -61,7 +84,7 @@ import {
 import "./App.css";
 
 type Tab = "home" | "check" | "about" | "profile";
-type Trust = "verified" | "partial" | "unknown";
+type Trust = "difficult" | "verified" | "partial" | "unknown";
 
 const initial = loadProfile();
 const initialAuth = loadAuthSession();
@@ -73,10 +96,14 @@ const initialSaved = (() => {
   return loadSavedRoutes();
 })();
 const initialSettings = loadAppSettings();
+const initialFit = loadFitProfile();
 const alertAgreementTemplate = (
   import.meta.env.VITE_TOSS_NOTIFICATION_TEMPLATE_CODE ?? ""
 ).trim();
 
+const NEED_ORDER: readonly Need[] = hasTossAccount
+  ? NEEDS_OPTIONS
+  : ["휠체어", "고령", "영유아", "임산부"];
 const needSummary: Record<Need, string> = {
   영유아: "유모차와 함께 가요",
   임산부: "임신 중이에요",
@@ -94,7 +121,11 @@ function trustOf(
   points?: string[],
   verifiedCount?: number,
   destinationState?: string,
+  cautions?: string[],
 ): Trust {
+  if (destinationState === "difficult") return "difficult";
+  // 이용이 어려운 항목이 함께 적힌 곳을 '확인됨'으로만 보여주지 않는다.
+  if (cautions?.length) return points?.length ? "partial" : "difficult";
   // 입력한 목적지를 공공데이터에서 그대로 찾아낸 경우는 확인된 것으로 본다.
   if (destinationState === "verified") return "verified";
   const count = verifiedCount ?? points?.length ?? 0;
@@ -104,12 +135,16 @@ function trustOf(
 
 function TrustBadge({ state, count }: { state: Trust; count?: number }) {
   const label =
-    state === "verified"
-      ? `확인됨${count ? ` · ${count}개 항목` : ""}`
-      : state === "partial"
-        ? "일부 확인"
-        : "정보 없음";
-  const symbol = state === "verified" ? "✓" : state === "partial" ? "!" : "?";
+    state === "difficult"
+      ? "이용 어려움"
+      : state === "verified"
+        ? `확인됨${count ? ` · ${count}개 항목` : ""}`
+        : state === "partial"
+          ? "일부 확인"
+          : "정보 없음";
+  const symbol = { difficult: "×", verified: "✓", partial: "!", unknown: "?" }[
+    state
+  ];
   return (
     <span className={`trust ${state}`}>
       <b aria-hidden="true">{symbol}</b>
@@ -124,6 +159,12 @@ export default function App() {
   const [bannerVisible, setBannerVisible] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [checkPlace, setCheckPlace] = useState<Place | null>(null);
+  const [checkedByFacility, setCheckedByFacility] = useState(false);
+  const [fit, setFit] = useState<FitProfile>(initialFit);
+  const [fitOpen, setFitOpen] = useState(
+    !hasTossAccount && initial.need === "휠체어" && !hasFitProfile(initialFit),
+  );
   const [detailOpen, setDetailOpen] = useState(initial.details.length > 0);
   const [request, setRequest] = useState<TripRequest>({
     region: initial.region,
@@ -145,6 +186,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const shownTab = useRef<Tab>("home");
   const regionInputRef = useRef<HTMLInputElement>(null);
   const [placeResults, setPlaceResults] = useState<ReportLocation[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
@@ -165,8 +207,11 @@ export default function App() {
         trip?.추천_관광지 ?? [],
         details,
         searchedQuery || searchedRegion,
+        hasFitProfile(fit)
+          ? (place) => fitRank(checkFit(place, fit).state)
+          : undefined,
       ),
-    [trip, details, searchedQuery, searchedRegion],
+    [trip, details, searchedQuery, searchedRegion, fit],
   );
   const places = rows.map((row) => row.place);
   const matchedCount = rows.filter((row) => row.matched.length > 0).length;
@@ -220,6 +265,12 @@ export default function App() {
     });
   }
 
+  function changeFit(next: FitProfile) {
+    setFit(next);
+    saveFitProfile(next);
+    countUsage("fit");
+  }
+
   async function findPlace() {
     const query = request.region.trim();
     if (query.length < 2) {
@@ -257,7 +308,12 @@ export default function App() {
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
-    if (!request.region.trim()) {
+    await runSearch(request);
+  }
+
+  async function runSearch(next: TripRequest) {
+    const region = next.region.trim();
+    if (!region) {
       setError("어디에 가시는지 입력해 주세요.");
       regionInputRef.current?.focus();
       return;
@@ -268,15 +324,14 @@ export default function App() {
     setMessage("");
     saveProfile({
       region: "",
-      origin: request.origin ?? "",
-      need: request.needs,
+      origin: next.origin ?? "",
+      need: next.needs,
       details,
     });
     try {
-      setSearchedQuery(request.region.trim());
-      setResponse(
-        await recommendTrip({ ...request, region: request.region.trim() }),
-      );
+      setSearchedQuery(region);
+      setResponse(await recommendTrip({ ...next, region }));
+      countUsage("result");
     } catch (e) {
       setError(
         e instanceof Error
@@ -387,9 +442,6 @@ export default function App() {
 
   async function saveRoute() {
     if (!trip || isSaved || saving) return;
-    const session = authSession ?? (await connectTossAccount("save"));
-    if (!session) return;
-
     const item: SavedRoute = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -397,6 +449,17 @@ export default function App() {
       result: trip,
       alerts: { weather: false, place: false, agreed: false },
     };
+    if (!hasTossAccount) {
+      const next = [item, ...saved].slice(0, 20);
+      setSaved(next);
+      saveSavedRoutes(next);
+      countUsage("save");
+      setMessage("이 기기에 저장했어요. 내 정보에서 다시 볼 수 있어요.");
+      return;
+    }
+    const session = authSession ?? (await connectTossAccount("save"));
+    if (!session) return;
+
     setSaving(true);
     setError("");
     try {
@@ -462,17 +525,22 @@ export default function App() {
     }
   }
 
+  /** 토스 버전은 연결 전 지도 보기를 두 번까지 허용한다. 웹 버전은 제한이 없다. */
+  async function canOpenMap(): Promise<boolean> {
+    if (!hasTossAccount || authSession) return true;
+    if (readMapOpenCount() >= 2) {
+      return (await connectTossAccount("map")) !== null;
+    }
+    recordMapOpen();
+    return true;
+  }
+
   async function openPlaceMap(place: (typeof places)[number]) {
     const x = place.좌표?.x;
     const y = place.좌표?.y;
     if (!x || !y) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(`${place.이름} ${place.주소 ?? ""}`.trim())}`
@@ -484,12 +552,7 @@ export default function App() {
     const keyword = `${region} 숙소`.trim();
     if (!region) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
@@ -501,12 +564,7 @@ export default function App() {
     const keyword = region.trim();
     if (!keyword) return;
 
-    let session = authSession;
-    if (!session && readMapOpenCount() >= 2) {
-      session = await connectTossAccount("map");
-      if (!session) return;
-    }
-    if (!session) recordMapOpen();
+    if (!(await canOpenMap())) return;
     const mapUrl =
       settings.mapProvider === "naver"
         ? `https://map.naver.com/p/search/${encodeURIComponent(keyword)}`
@@ -589,7 +647,9 @@ export default function App() {
       await shareText(
         `${trip.지역} 방문 전 확인`,
         `${trip.지역} · ${NEED_LABEL[request.needs]}\n${lines}`,
+        sharedTripPath(searchedQuery || trip.지역, request.needs),
       );
+      countUsage("share");
       setMessage("확인한 정보를 공유했어요.");
     } catch {
       setMessage("이 기기에서는 공유를 완료할 수 없어요.");
@@ -713,6 +773,47 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => countUsage("visit"), []);
+
+  // 웹은 조건을 적는 칸이 길어서, 결과가 나오면 그 자리로 내려 준다.
+  useEffect(() => {
+    if (!response || loading) return;
+    const results = document.getElementById("trip-results");
+    // 찾는 동안 단추가 꺼지면서 잃은 자리를 결과 앞으로 옮긴다.
+    if (document.activeElement === document.body)
+      results?.focus({ preventScroll: true });
+    if (!hasTossAccount) results?.scrollIntoView();
+  }, [response, loading]);
+
+  // 누른 단추가 화면과 함께 사라지면 새 화면의 제목에서 이어 읽게 한다.
+  useEffect(() => {
+    if (tab === shownTab.current) return;
+    shownTab.current = tab;
+    if (document.activeElement !== document.body) return;
+    const heading = document.querySelector<HTMLElement>("main h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [tab]);
+
+  // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
+  useEffect(() => {
+    if (hasTossAccount) return;
+    const measure = readMeasureLink(window.location.search);
+    if (measure) {
+      setCheckedByFacility(measure.byFacility);
+      setCheckPlace(measure.place);
+      return;
+    }
+    const shared = readSharedTrip(window.location.search);
+    if (!shared) return;
+    const next = { ...request, ...shared, details: [] };
+    setRequest(next);
+    setTab("check");
+    void runSearch(next);
+    // 처음 열 때 한 번만 실행한다. 이후 조건을 바꿔도 링크의 조건으로 되돌리지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function openTab(nextTab: Tab) {
     setTab(nextTab);
     document
@@ -720,11 +821,12 @@ export default function App() {
       ?.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }
 
+  const sheetOpen = reportOpen || checkPlace !== null;
   const appClassName = [
     "cr-app",
-    bannerVisible && !reportOpen && !inputFocused ? "has-banner-ad" : "",
+    bannerVisible && !sheetOpen && !inputFocused ? "has-banner-ad" : "",
     inputFocused ? "is-input-focused" : "",
-    reportOpen ? "is-modal-open" : "",
+    sheetOpen ? "is-modal-open" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -755,8 +857,8 @@ export default function App() {
         {(
           [
             ["home", "홈"],
-            ["check", "알아보기"],
-            ["about", "앱 정보"],
+            ["check", hasTossAccount ? "알아보기" : "찾기"],
+            ["about", hasTossAccount ? "앱 정보" : "자료 출처"],
             ["profile", "내 정보"],
           ] as const
         ).map(([id, label]) => (
@@ -773,7 +875,11 @@ export default function App() {
       </nav>
 
       <div className="app-page-content">
-        {tab === "home" && (
+        {tab === "home" && !hasTossAccount && (
+          <WebHome onFind={startCheck} onReport={() => setReportOpen(true)} />
+        )}
+
+        {tab === "home" && hasTossAccount && (
           <>
             <section className="intro">
               <p className="kicker">장벽 없는 여행 도우미</p>
@@ -814,7 +920,7 @@ export default function App() {
 
             <section
               className="principle-strip"
-              aria-label="클리어루트 정보 안내"
+              aria-label={`${APP_NAME} 정보 안내`}
             >
               <span aria-hidden="true">✓</span>
               <p>
@@ -872,7 +978,11 @@ export default function App() {
                 <p className="field-help">
                   장소 이름을 적고 찾기를 누르면 정확한 곳을 고를 수 있어요.
                 </p>
-                {placeNotice && <p className="location-error">{placeNotice}</p>}
+                {placeNotice && (
+                  <p className="location-error" role="alert">
+                    {placeNotice}
+                  </p>
+                )}
                 {placeResults.length > 0 && (
                   <ul
                     className="location-results"
@@ -922,8 +1032,9 @@ export default function App() {
                     className="chip-row"
                     role="radiogroup"
                     aria-label="여행 조건"
+                    onKeyDown={moveRadio}
                   >
-                    {NEEDS_OPTIONS.map((need) => (
+                    {NEED_ORDER.map((need) => (
                       <button
                         key={need}
                         type="button"
@@ -1008,6 +1119,33 @@ export default function App() {
                   )}
                 </fieldset>
 
+                <fieldset className="filter-block">
+                  <legend className="filter-legend-row">
+                    <span>내 조건 맞춤 (선택)</span>
+                    <button
+                      type="button"
+                      className="text-link inline"
+                      onClick={() => setFitOpen((open) => !open)}
+                      aria-expanded={fitOpen}
+                    >
+                      {fitOpen
+                        ? "접기"
+                        : hasFitProfile(fit)
+                          ? "바꾸기"
+                          : "적어 보기"}
+                    </button>
+                  </legend>
+                  {fitOpen ? (
+                    <FitProfileEditor profile={fit} onChange={changeFit} />
+                  ) : (
+                    <p className="filter-hint">
+                      {hasFitProfile(fit)
+                        ? "적어 둔 폭과 턱 높이로 장소마다 맞는지 비교해요."
+                        : "휠체어 폭과 넘을 수 있는 턱을 적으면 장소마다 맞는지 비교해요."}
+                    </p>
+                  )}
+                </fieldset>
+
                 <button className="main-cta" disabled={loading}>
                   {loading ? "찾아보는 중" : "선택한 곳 정보 보기"}
                   <span aria-hidden="true">→</span>
@@ -1039,13 +1177,29 @@ export default function App() {
             )}
 
             {trip && !loading && (
-              <section className="results" aria-live="polite">
+              <section id="trip-results" className="results" tabIndex={-1}>
+                <p className="only-reader" role="status">
+                  {displayPlace} 결과 {rows.length}곳을 찾았어요.
+                </p>
                 <div className="result-title">
                   <div>
                     <p className="kicker">{needSummary[request.needs]}</p>
-                    <h2>{displayPlace}에서 확인된 정보</h2>
+                    <h2>
+                      {displayPlace}
+                      {trip.다른_지역 ? " 가까운 곳에서" : "에서"} 확인된 정보
+                    </h2>
                   </div>
                 </div>
+
+                {trip.다른_지역 && (
+                  <section className="coverage-notice">
+                    <h3>{displayPlace} 밖에 있는 곳이에요</h3>
+                    <p>
+                      {displayPlace}에는 이용할 수 있다고 적힌 관광지 자료가 아직
+                      없어요. 주소를 확인하고 고르세요.
+                    </p>
+                  </section>
+                )}
 
                 {details.length > 0 && places.length > 0 && (
                   <p className="detail-summary">
@@ -1067,8 +1221,37 @@ export default function App() {
                 ) : (
                   <div className="weather-line muted">
                     <b>방문일 날씨</b>
-                    <span>아직 예보가 나오지 않았어요</span>
+                    <span>
+                      {trip.여행일_날씨?.안내?.includes("실패")
+                        ? "지금은 날씨를 불러오지 못했어요"
+                        : "아직 예보가 나오지 않았어요"}
+                    </span>
                   </div>
+                )}
+
+                {!!trip.지역_후보?.length && (
+                  <section className="coverage-notice" aria-live="polite">
+                    <h3>어느 지역인가요?</h3>
+                    <p>
+                      이름이 같은 지역이 여러 곳이에요. 가실 곳을 골라 주세요.
+                    </p>
+                    <div className="chip-row">
+                      {trip.지역_후보.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className="chip"
+                          onClick={() => {
+                            const next = { ...request, region: name };
+                            setRequest(next);
+                            void runSearch(next);
+                          }}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
                 )}
 
                 {coverage === "not_found" && (
@@ -1088,6 +1271,7 @@ export default function App() {
                         place.안심포인트,
                         place.검증항목수,
                         place.목적지상태,
+                        place.주의사항,
                       );
                       return (
                         <li key={`${place.이름}-${index}`}>
@@ -1100,6 +1284,7 @@ export default function App() {
                               state={trust}
                               count={place.안심포인트?.length}
                             />
+                            <FitPanel result={checkFit(place, fit)} />
                             {details.length > 0 && (
                               <p
                                 className={
@@ -1126,6 +1311,10 @@ export default function App() {
                                 </span>
                               )}
                             </div>
+                            <PlaceEvidence place={place} />
+                            {place.주소 && (
+                              <p className="travel-info">{place.주소}</p>
+                            )}
                             <p className="travel-info">
                               {place.허브_km !== undefined
                                 ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분`
@@ -1145,7 +1334,17 @@ export default function App() {
                             )}
                             <p className="source-info">
                               출처 · {place.검증 ?? "공공데이터"}
+                              {place.정보수집일
+                                ? ` · ${place.정보수집일.replace(/-/g, ". ")}. 수집`
+                                : ""}
                             </p>
+                            <button
+                              type="button"
+                              className="outline-button field-check-button"
+                              onClick={() => setCheckPlace(place)}
+                            >
+                              직접 잰 정보 보내기
+                            </button>
                           </article>
                         </li>
                       );
@@ -1229,6 +1428,8 @@ export default function App() {
                                 : "거리 정보 없음"}
                               {stay.주소 ? ` · ${stay.주소}` : ""}
                             </p>
+                            <FitPanel result={checkFit(stay, fit, true)} />
+                            <PlaceEvidence place={stay} />
                             {verified && stay.안심포인트?.length ? (
                               <div className="facts compact">
                                 {stay.안심포인트.slice(0, 2).map((point) => (
@@ -1311,6 +1512,9 @@ export default function App() {
           <DataInfo
             need={request.needs}
             origin={request.origin ?? ""}
+            fit={fit}
+            onChangeFit={changeFit}
+            onClearFit={() => changeFit(EMPTY_FIT)}
             saved={saved}
             connected={authSession !== null}
             connecting={connecting}
@@ -1333,9 +1537,22 @@ export default function App() {
       </div>
 
       <AppBannerAd
-        suspended={reportOpen}
+        suspended={sheetOpen}
         onVisibilityChange={setBannerVisible}
       />
+
+      {checkPlace && (
+        <FieldCheckSheet
+          place={checkPlace}
+          today={todayString()}
+          token={authSession?.token}
+          byFacility={checkedByFacility}
+          onClose={() => {
+            setCheckPlace(null);
+            setCheckedByFacility(false);
+          }}
+        />
+      )}
 
       {reportOpen && (
         <ReportSheet

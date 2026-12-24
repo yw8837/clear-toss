@@ -4,6 +4,12 @@
  * 앱인토스 SDK는 정적 import 대신 동적 import로 불러 실패해도 앱이 멈추지 않게 한다.
  */
 
+/** 토스 계정 연결과 토스 알림을 쓸 수 있는 버전인지 여부. 웹 버전은 기기에만 저장한다. */
+export const hasTossAccount = import.meta.env.VITE_TARGET !== "web";
+
+/** 웹은 새 이름을 쓴다. 토스 앱 이름은 콘솔에 등록된 이름과 같아야 해서 그대로 둔다. */
+export const APP_NAME = hasTossAccount ? "클리어루트" : "스텝프리 트립";
+
 const SHARE_LINK_PATH = "intoss://clearroute";
 
 type AppsInTossModule = typeof import("@apps-in-toss/web-framework");
@@ -275,9 +281,16 @@ async function sendTossMessage(message: string): Promise<boolean> {
  *
  * 토스 앱에서는 다시 미니앱으로 들어올 수 있는 `intoss://` 링크를 본문에 담는다.
  * 그 밖의 환경에서는 웹 공유 시트나 클립보드로 대체한다.
+ * 웹 버전은 받은 사람이 같은 결과를 바로 볼 수 있도록 webPath를 붙인다.
  */
-export async function shareText(title: string, text: string) {
-  const link = await createTossShareLink(SHARE_LINK_PATH);
+export async function shareText(
+  title: string,
+  text: string,
+  webPath = "/",
+) {
+  const link = hasTossAccount
+    ? await createTossShareLink(SHARE_LINK_PATH)
+    : new URL(webPath, window.location.origin).href;
   const body = link ? `${text}\n\n${link}` : text;
 
   if (link && (await sendTossMessage(`${title}\n${body}`))) {

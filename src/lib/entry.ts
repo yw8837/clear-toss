@@ -1,3 +1,5 @@
+import { NEEDS_OPTIONS, type Need } from "../types";
+
 /** 진입 경로를 해석해 첫 화면을 정한다.
  *
  * 앱인토스 콘솔의 주요 기능은 `intoss://clearroute/{경로}` 주소로 등록한다.
@@ -51,7 +53,9 @@ function readPathSegment(raw: string): string {
 }
 
 /** 문자열 하나를 진입 경로로 해석한다. 해석할 수 없으면 null이다. */
-export function parseEntryPath(raw: string | null | undefined): EntryPath | null {
+export function parseEntryPath(
+  raw: string | null | undefined,
+): EntryPath | null {
   if (!raw) return null;
   const segment = readPathSegment(raw).toLowerCase();
   return isEntryPath(segment) ? segment : null;
@@ -65,10 +69,56 @@ export function resolveEntryPath(schemeUrl?: string | null): EntryPath | null {
   if (typeof window === "undefined") return null;
 
   const { pathname, search } = window.location;
-  const fromQuery = parseEntryPath(
-    new URLSearchParams(search).get("screen"),
-  );
+  const fromQuery = parseEntryPath(new URLSearchParams(search).get("screen"));
   if (fromQuery) return fromQuery;
 
   return parseEntryPath(pathname);
+}
+
+/** 공유 링크에 담는 값은 가는 곳과 조건뿐이다. 출발 장소와 내 조건 치수는 넣지 않는다. */
+export function sharedTripPath(region: string, needs: Need): string {
+  return `/?${new URLSearchParams({ region, needs })}`;
+}
+
+/** 공유 링크로 들어왔으면 가는 곳과 조건을 돌려준다. */
+export function readSharedTrip(
+  search: string,
+): { region: string; needs: Need } | null {
+  const params = new URLSearchParams(search);
+  const region = (params.get("region") ?? "").trim();
+  const needs = params.get("needs") as Need;
+  if (region.length < 2 || region.length > 80) return null;
+  return NEEDS_OPTIONS.includes(needs) ? { region, needs } : null;
+}
+
+export type VisitSource = "direct" | "place" | "region" | "share";
+
+/** 어느 길로 들어왔는지. 검색 페이지에서 온 링크에는 from이 붙고, 공유 링크에는 가는 곳만 있다. */
+export function readVisitSource(search: string): VisitSource {
+  const params = new URLSearchParams(search);
+  const from = params.get("from");
+  if (from === "place" || from === "region") return from;
+  return params.has("region") ? "share" : "direct";
+}
+
+/** 제보 목록이나 시설 관리 페이지에서 고른 장소. 시설 쪽 링크에만 by=facility가 붙는다. */
+export function readMeasureLink(search: string): {
+  place: { 콘텐츠ID: string; 이름: string; 주소: string };
+  byFacility: boolean;
+} | null {
+  const params = new URLSearchParams(search);
+  const id = params.get("measure") ?? "";
+  const name = (params.get("name") ?? "").trim();
+  const address = (params.get("address") ?? "").trim();
+  if (
+    !/^\d{1,20}$/.test(id) ||
+    !name ||
+    name.length > 80 ||
+    address.length > 160
+  )
+    return null;
+  return {
+    place: { 콘텐츠ID: id, 이름: name, 주소: address },
+    byFacility: params.get("by") === "facility",
+  };
 }

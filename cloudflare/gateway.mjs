@@ -8,7 +8,7 @@ const BACKEND_KEYS = [
   'SESSION_TTL_DAYS', 'ALERT_MAX_MESSAGES_PER_USER',
   'CORS_ALLOW_ORIGINS', 'ENABLE_API_DOCS', 'WARMUP_ON_START',
   'RECOMMEND_CACHE_TTL', 'UPSTREAM_WAIT_SECONDS', 'UPSTREAM_CONCURRENCY',
-  'FORWARDED_ALLOW_IPS',
+  'FORWARDED_ALLOW_IPS', 'WEB_BASE_URL',
 ];
 const REQUIRED_KEYS = ['DATA_KEY', 'KAKAO_KEY', 'SOOYU_KEY', 'SUPABASE_PW'];
 const METHODS = ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'];
@@ -77,9 +77,10 @@ export async function handleApiRequest(request, env) {
     const response = await env.CLEARROUTE_API.getByName('production').fetch(backendRequest(request));
     // Container SDK failures resolve to plain-text error Responses rather than
     // throwing. Do not expose those internals or lose browser-readable CORS.
-    // FastAPI JSON errors retain their authentication/rate-limit semantics.
-    const contentType = response.headers.get('Content-Type') ?? '';
-    if (response.status >= 400 && !contentType.toLowerCase().startsWith('application/json')) {
+    // FastAPI JSON errors retain their authentication/rate-limit semantics, and
+    // its HTML error pages keep the 404 that search engines need.
+    const contentType = (response.headers.get('Content-Type') ?? '').toLowerCase();
+    if (response.status >= 400 && !/^(application\/json|text\/html)/.test(contentType)) {
       await response.body?.cancel();
       return unavailable(headers);
     }

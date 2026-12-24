@@ -46,10 +46,52 @@ button:disabled {
   cursor: not-allowed;
 }
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+input[type="date"]:focus-within {
   outline: 3px solid rgba(27, 100, 209, 0.45);
   outline-offset: 2px;
 }
+h1[tabindex="-1"]:focus,
+#trip-results:focus {
+  outline: none;
+}
 a {
   color: inherit;
+}
+
+.reward-note {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #e8f3ff;
+}
+.reward-note p {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+.my-reports ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-reports li {
+  padding: 12px 0;
+  border-top: 1px solid #d1d6db;
+}
+.my-reports p {
+  margin: 2px 0;
+}
+.my-reports small {
+  color: #4e5968;
+}
+
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글 */
+.only-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
