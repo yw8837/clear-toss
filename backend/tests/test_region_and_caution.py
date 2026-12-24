@@ -53,6 +53,31 @@ def setup() -> None:
     server.apis.get_weather = lambda *_a, **_k: {}
 
 
+def test_region_search_survives_map_outage() -> None:
+    setup()
+    asked = []
+    server.apis.geocode = lambda _r: (None, None)
+    server.db.region_center = lambda sido, sigungu="": asked.append((sido, sigungu)) or ("127.66", "34.76")
+    assert server._recommend("여수", "휠체어")["추천_관광지"], "지도 검색이 멈춰도 가진 자료로 찾아야 합니다"
+    assert asked == [("전라남도", "여수시")]
+    server._recommend("부산", "휠체어")
+    assert asked[-1] == ("부산광역시", "")
+
+
+def test_says_so_when_places_are_elsewhere() -> None:
+    setup()
+    original = server._collect_verified, server._collect_in_region
+    try:
+        found = server._recommend("여수", "휠체어")
+        assert "다른 지역" not in found["안내"]
+        server._collect_in_region = lambda *_a, **_k: ([], 0)
+        server._collect_verified = lambda *_a, **_k: (found["추천_관광지"] * 2, 2)
+        other = server._recommend("여수", "휠체어")
+        assert other["안내"].startswith("여수시에서는") and other["다른_지역"] and "다른_지역" not in found
+    finally:
+        server._collect_verified, server._collect_in_region = original
+
+
 def test_city_name_lists_the_city() -> None:
     setup()
     result = server._recommend("여수", "휠체어")

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { keepTabInside } from "../lib/a11y";
 
 interface Props {
   labelledBy: string;
@@ -19,6 +20,7 @@ export default function Sheet({
   closeRef.current = onClose;
 
   useEffect(() => {
+    const opener = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const frame = window.requestAnimationFrame(() => {
@@ -29,6 +31,8 @@ export default function Sheet({
       if (event.key === "Escape") {
         event.preventDefault();
         closeRef.current();
+      } else if (dialogRef.current) {
+        keepTabInside(event, dialogRef.current);
       }
     }
     document.addEventListener("keydown", onKeyDown);
@@ -36,6 +40,8 @@ export default function Sheet({
       window.cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
+      // 닫으면 창을 열었던 단추로 돌아간다.
+      if (opener instanceof HTMLElement) opener.focus();
     };
   }, []);
 

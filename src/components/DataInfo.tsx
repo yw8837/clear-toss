@@ -5,6 +5,7 @@
   type SavedRoute,
 } from "../types";
 import type { AppSettings } from "../lib/storage";
+import { moveRadio } from "../lib/a11y";
 import { hasFitProfile, type FitProfile } from "../lib/fit";
 import { hasTossAccount } from "../lib/platform";
 import MyReports from "./MyReports";
@@ -112,7 +113,7 @@ export default function DataInfo({
       <section className="settings-card" aria-labelledby="default-need-title">
         <h2 id="default-need-title">기본 여행 조건</h2>
         <p>여행지를 찾을 때 먼저 적용할 조건을 골라 주세요.</p>
-        <div className="chip-row" role="radiogroup" aria-label="기본 여행 조건">
+        <div className="chip-row" role="radiogroup" aria-label="기본 여행 조건" onKeyDown={moveRadio}>
           {NEEDS_OPTIONS.map((option) => (
             <button
               key={option}
@@ -232,6 +233,7 @@ export default function DataInfo({
             className="settings-choice-row"
             role="radiogroup"
             aria-label="지도 앱"
+            onKeyDown={moveRadio}
           >
             {(["kakao", "naver"] as const).map((provider) => (
               <button

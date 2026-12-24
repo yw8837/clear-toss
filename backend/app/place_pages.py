@@ -58,7 +58,8 @@ ACCESS_EN = {
     "helpdog": "Assistance dogs", "braileblock": "Tactile paving", "guidehuman": "Staff assistance",
     "audioguide": "Audio guide", "bigprint": "Large print", "braile": "Braille materials", "stroller": "Stroller rental",
     "lactationroom": "Nursing room", "babysparechair": "High chair", "signguide": "Sign language guide",
-    "videoguide": "Video guide", "route": "Path to the entrance", "promotion": "Accessible leaflets",
+    "videoguide": "Video guide", "brailepromotion": "Braille signs or leaflets", "guidesystem": "Wayfinding aids",
+    "route": "Path to the entrance", "promotion": "Accessible leaflets",
     "infantsfamilyetc": "Facilities for young children", "handicapetc": "Other accessibility notes",
     "auditorium": "Wheelchair seating", "room": "Accessible room", "ticketoffice": "Ticket office",
     "blindhandicapetc": "Notes for blind visitors", "hearinghandicapetc": "Notes for deaf visitors",
@@ -483,11 +484,11 @@ dl > div {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap:
 dd {{ margin: 0; }}
 small {{ color: #4e5968; font-size: 14px; }}
 a {{ display: inline-flex; align-items: center; min-height: 44px; color: #1b64da; }}
-</style></head><body>
+</style></head><body><main>
 <h1><span lang="ko">{escape(row['title'])}</span> {title}</h1>
 <dl>{''.join(lines)}</dl>
 <a href="{escape(full)}" target="_blank" rel="noopener">{more}</a>
-</body></html>"""
+</main></body></html>"""
     return HTMLResponse(html, headers={"Cache-Control": "public, max-age=3600", "Content-Security-Policy": EMBED_POLICY})
 
 
@@ -523,7 +524,7 @@ def render_manage(row: dict[str, Any], checks: list[dict[str, Any]]) -> HTMLResp
                 'width="100%" height="480" style="border:1px solid #d1d6db;border-radius:12px" loading="lazy"></iframe>')
         body.append(f'<p><label for="code{prefix[1:]}"><b>{label} 안내</b></label></p>'
                     f'<textarea id="code{prefix[1:]}" rows="6" readonly>{escape(code)}</textarea>'
-                    f'<nav><a href="{prefix}/embed/place/{content_id}">{label} 안내 미리 보기</a></nav>')
+                    f'<p><a class="go" href="{prefix}/embed/place/{content_id}">{label} 안내 미리 보기</a></p>')
     body.append("<p>확인되지 않은 항목은 '아직 몰라요'로 보이고, 불리한 값만 골라 숨길 수는 없어요.</p>"
                 f'<nav><a href="/place/{content_id}">손님이 보는 페이지로 가기</a></nav>')
     page = _page(f"{name} 정보 관리", f"{name}의 휠체어 이용 정보를 재서 보내고 홈페이지에 붙이세요.",
@@ -630,9 +631,9 @@ def report_region_page(slug: str) -> HTMLResponse:
         place = {"콘텐츠ID": content_id, "이름": row["title"], "주소": row["address"] or ""}
         merge_checks(place, [check for check in checks if check["content_id"] == content_id])
         found = place.get("실측") or {}
-        done = [key for key in rewards.CORE_KEYS
+        done = [key for key in rewards.REWARD_KEYS
                 if key in found and not found[key]["오래됨"] and found[key]["확인정도"] == "confirmed"]
-        if len(done) == len(rewards.CORE_KEYS):
+        if len(done) == len(rewards.REWARD_KEYS):
             continue
         link = escape("/?" + urlencode({"measure": content_id, "name": row["title"], "address": row["address"] or ""}))
         waiting[0 if found else 1].append(

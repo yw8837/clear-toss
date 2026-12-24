@@ -65,6 +65,7 @@ import DataSources from "./components/DataSources";
 import ReportSheet from "./components/ReportSheet";
 import FieldCheckSheet from "./components/FieldCheckSheet";
 import FitProfileEditor from "./components/FitProfileEditor";
+import { moveRadio } from "./lib/a11y";
 import { FitPanel, PlaceEvidence } from "./components/PlaceEvidence";
 import AppBannerAd from "./components/AppBannerAd";
 import {
@@ -185,6 +186,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const shownTab = useRef<Tab>("home");
   const regionInputRef = useRef<HTMLInputElement>(null);
   const [placeResults, setPlaceResults] = useState<ReportLocation[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
@@ -775,9 +777,23 @@ export default function App() {
 
   // 웹은 조건을 적는 칸이 길어서, 결과가 나오면 그 자리로 내려 준다.
   useEffect(() => {
-    if (!hasTossAccount && response && !loading)
-      document.getElementById("trip-results")?.scrollIntoView();
+    if (!response || loading) return;
+    const results = document.getElementById("trip-results");
+    // 찾는 동안 단추가 꺼지면서 잃은 자리를 결과 앞으로 옮긴다.
+    if (document.activeElement === document.body)
+      results?.focus({ preventScroll: true });
+    if (!hasTossAccount) results?.scrollIntoView();
   }, [response, loading]);
+
+  // 누른 단추가 화면과 함께 사라지면 새 화면의 제목에서 이어 읽게 한다.
+  useEffect(() => {
+    if (tab === shownTab.current) return;
+    shownTab.current = tab;
+    if (document.activeElement !== document.body) return;
+    const heading = document.querySelector<HTMLElement>("main h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [tab]);
 
   // 공유 링크로 들어온 사람에게 같은 조건의 결과를 바로 보여 준다.
   useEffect(() => {
@@ -962,7 +978,11 @@ export default function App() {
                 <p className="field-help">
                   장소 이름을 적고 찾기를 누르면 정확한 곳을 고를 수 있어요.
                 </p>
-                {placeNotice && <p className="location-error">{placeNotice}</p>}
+                {placeNotice && (
+                  <p className="location-error" role="alert">
+                    {placeNotice}
+                  </p>
+                )}
                 {placeResults.length > 0 && (
                   <ul
                     className="location-results"
@@ -1012,6 +1032,7 @@ export default function App() {
                     className="chip-row"
                     role="radiogroup"
                     aria-label="여행 조건"
+                    onKeyDown={moveRadio}
                   >
                     {NEED_ORDER.map((need) => (
                       <button
@@ -1156,13 +1177,29 @@ export default function App() {
             )}
 
             {trip && !loading && (
-              <section id="trip-results" className="results" aria-live="polite">
+              <section id="trip-results" className="results" tabIndex={-1}>
+                <p className="only-reader" role="status">
+                  {displayPlace} 결과 {rows.length}곳을 찾았어요.
+                </p>
                 <div className="result-title">
                   <div>
                     <p className="kicker">{needSummary[request.needs]}</p>
-                    <h2>{displayPlace}에서 확인된 정보</h2>
+                    <h2>
+                      {displayPlace}
+                      {trip.다른_지역 ? " 가까운 곳에서" : "에서"} 확인된 정보
+                    </h2>
                   </div>
                 </div>
+
+                {trip.다른_지역 && (
+                  <section className="coverage-notice">
+                    <h3>{displayPlace} 밖에 있는 곳이에요</h3>
+                    <p>
+                      {displayPlace}에는 이용할 수 있다고 적힌 관광지 자료가 아직
+                      없어요. 주소를 확인하고 고르세요.
+                    </p>
+                  </section>
+                )}
 
                 {details.length > 0 && places.length > 0 && (
                   <p className="detail-summary">
@@ -1184,7 +1221,11 @@ export default function App() {
                 ) : (
                   <div className="weather-line muted">
                     <b>방문일 날씨</b>
-                    <span>아직 예보가 나오지 않았어요</span>
+                    <span>
+                      {trip.여행일_날씨?.안내?.includes("실패")
+                        ? "지금은 날씨를 불러오지 못했어요"
+                        : "아직 예보가 나오지 않았어요"}
+                    </span>
                   </div>
                 )}
 
@@ -1271,6 +1312,9 @@ export default function App() {
                               )}
                             </div>
                             <PlaceEvidence place={place} />
+                            {place.주소 && (
+                              <p className="travel-info">{place.주소}</p>
+                            )}
                             <p className="travel-info">
                               {place.허브_km !== undefined
                                 ? `출발지에서 ${place.허브_km}km · 약 ${place.허브_분}분`

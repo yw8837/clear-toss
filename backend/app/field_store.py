@@ -162,21 +162,37 @@ def _agrees(key: str, left: Any, right: Any) -> bool:
     return abs(left - right) <= (1 if key.endswith("_step") else 2)
 
 
+def _latest_per_person(key: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """이 항목을 잰 방문자마다 마지막 기록 하나씩."""
+    people: list[dict[str, Any]] = []
+    for row in sorted(rows, key=lambda r: r["checked_on"], reverse=True):
+        if row["contributor"] == "visitor" and key in (row["measurements"] or {}) \
+                and not any(_same_person(row, other) for other in people):
+            people.append(row)
+    return people
+
+
+def _cautious(key: str, value: Any, rows: list[dict[str, Any]]) -> Any:
+    """방문자 값끼리 조금 다르면 들어가기 더 어려운 쪽을 쓴다. 턱은 높은 값, 폭과 공간은 좁은 값이다."""
+    if isinstance(value, bool):
+        return value
+    values = [row["measurements"][key] for row in _latest_per_person(key, rows)]
+    if key.endswith("_step") or key == "ramp_slope":
+        return max(values)
+    if key.endswith(("_width", "_depth", "_turning", "_space", "_clearance")):
+        return min(values)
+    return value
+
+
 def confirmation(key: str, rows: list[dict[str, Any]]) -> str:
     """최근 1년 기록으로 본 확인 정도.
 
     confirmed: 조사원이 쟀거나 서로 다른 두 사람의 값이 맞음 / conflict: 값이 서로 어긋남 / single: 한 사람만 확인
     시설이 보낸 값은 자기 시설에 유리할 수 있어 사람 수에 넣지 않는다.
     """
-    people: list[dict[str, Any]] = []
-    for row in sorted(rows, key=lambda r: r["checked_on"], reverse=True):
-        if key not in (row["measurements"] or {}):
-            continue
-        if row["contributor"] == "surveyor":
-            return "confirmed"
-        # 같은 사람은 마지막 값만 본다.
-        if row["contributor"] == "visitor" and not any(_same_person(row, other) for other in people):
-            people.append(row)
+    if any(row["contributor"] == "surveyor" and key in (row["measurements"] or {}) for row in rows):
+        return "confirmed"
+    people = _latest_per_person(key, rows)
     values = [row["measurements"][key] for row in people]
     if any(not _agrees(key, a, b) for i, a in enumerate(values) for b in values[i + 1:]):
         return "conflict"
@@ -204,6 +220,8 @@ def merge_checks(place: dict[str, Any], rows: list[dict[str, Any]], today: date 
     fresh = [row for row in mine if row["checked_on"] >= fresh_from]
     for key, entry in merged.items():
         entry["확인정도"] = confirmation(key, fresh)
+        if entry["확인자"] == "visitor" and not entry["오래됨"]:
+            entry["값"] = _cautious(key, entry["값"], fresh)
     if merged:
         place["실측"] = merged
         place["실측_확인일"] = max(item["확인일"] for item in merged.values())

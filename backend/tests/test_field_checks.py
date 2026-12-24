@@ -93,6 +93,30 @@ def test_confirmation() -> None:
     assert level(one, row()) == "single" and level(one, row(reporter_key="b", contributor="facility")) == "single"
     assert level(one, row(reporter_key="b", checked_on=TODAY - timedelta(days=400))) == "single"
     assert level(row(contributor="surveyor")) == "confirmed"
+    # 두 사람 값이 조금 다르면 들어가기 더 어려운 쪽을 보여준다. 같은 사람이 고쳐 보낸 예전 값은 쓰지 않는다.
+    place = {"콘텐츠ID": "100", "이름": "솔향수목원", "주소": "강원특별자치도 강릉시 1"}
+    field_store.merge_checks(place, [row(reporter_key="a", measurements={"entrance_step": 1.5, "entrance_door_width": 92.0}),
+                                     row(reporter_key="b", measurements={"entrance_step": 2.0, "entrance_door_width": 91.0}),
+                                     row(reporter_key="b", checked_on=TODAY - timedelta(days=9), measurements={"entrance_step": 9.0})], TODAY)
+    assert (place["실측"]["entrance_step"]["값"], place["실측"]["entrance_door_width"]["값"]) == (2.0, 91.0)
+
+
+def test_new_check_shows_in_kept_results() -> None:
+    """추천 결과는 30분 보관하지만 방금 승인한 값은 바로 붙어야 한다."""
+    client, key = TestClient(main.app), ("부산", "휠체어", "", "")
+    original = field_store.approved_checks
+    main._cache_store(key, {"추천_관광지": [{"이름": "가", "콘텐츠ID": "100", "주소": "부산광역시 영도구 1"}] * 2, "교통거점": [1]})
+    ask = lambda: client.get("/api/v1/trips/recommend", params={"region": "부산", "needs": "휠체어"}).json()  # noqa: E731
+    try:
+        field_store.approved_checks = lambda _places: []
+        assert "실측" not in ask()["data"]["추천_관광지"][0]
+        field_store.approved_checks = lambda _places: [row()]
+        second = ask()
+        assert second["meta"]["cached"] and second["data"]["추천_관광지"][0]["실측"]["entrance_step"]["값"] == 3.0
+        assert "실측" not in main._cache_lookup(key)["추천_관광지"][0]
+    finally:
+        field_store.approved_checks = original
+        main._recommend_cache.clear()
 
 
 CORE_VALUES = {"parking_accessible": True, "entrance_step": 0, "entrance_door_width": 92, "entrance_ramp": False,
@@ -107,6 +131,9 @@ def test_reward_rules() -> None:
     os.environ.update(REPORT_REWARD_WON="20000", REPORT_REWARD_BUDGET_WON="40000")
     try:
         assert rewards.reason_not_payable(record, clean) == ""
+        # 1층만 쓰는 곳은 엘리베이터를 비워 두라고 안내하므로 비워도 받을 수 있다.
+        one_floor = {k: v for k, v in CORE_VALUES.items() if k != "elevator"}
+        assert rewards.reason_not_payable({**record, "measurements": one_floor}, clean) == ""
         for change in ({"contributor": "facility"}, {"reporter_key": None}, {"content_id": None}, {"photo_count": 1},
                        {"measurements": {"entrance_step": 0}}):
             assert rewards.reason_not_payable({**record, **change}, clean), change

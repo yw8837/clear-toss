@@ -55,9 +55,10 @@ ACCESS_LABEL = {
     "helpdog":"안내견 동반", "braileblock":"점자블록", "guidehuman":"안내 도우미",
     "audioguide":"음성안내", "bigprint":"큰 글씨", "braile":"점자자료",
     "stroller":"유아차 대여", "lactationroom":"수유실", "babysparechair":"유아용 의자",
+    "brailepromotion":"점자 안내물", "guidesystem":"유도 안내 설비",
     "signguide":"수어안내", "videoguide":"영상안내",
     "route":"입구까지 가는 길", "promotion":"장애인 안내물",
-    "infantsfamilyetc":"유아 휴게실", "handicapetc":"장애인 편의(기타)",
+    "infantsfamilyetc":"영유아 편의(기타)", "handicapetc":"장애인 편의(기타)",
     "auditorium":"장애인 관람석", "room":"장애인 객실",
     "ticketoffice":"매표소 편의", "blindhandicapetc":"시각장애 안내", "hearinghandicapetc":"청각장애 안내",
 }
@@ -575,6 +576,9 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
     else:
         mapx, mapy = apis.geocode(area_key)
     if not mapx:
+        where = sigungu_match or (regions.normalize_sido(area_key), "")
+        mapx, mapy = db.region_center(*where)
+    if not mapx:
         msg = f"'{region}' 위치를 찾지 못했어요. 시·군·구나 지명으로 다시 말씀해 주세요(예: 강릉, 해운대, 서귀포)."
         return {"지역": region, "요청_니즈": needs or "전체", "안내": msg,
                 "추천_관광지": [], "추천_음식점": [], "추천_숙박": [], "표시카드": msg}
@@ -602,6 +606,7 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
         foods, _ = f_foods.result()
         stays = f_stays.result()
 
+    away = bool(sigungu_match and not spots)  # 아래에서 찾은 곳은 다른 시군구일 수 있다.
     # 근처에서 못 찾으면 반경을 넓혀 한 번 더 찾는다. 시군구 검색은 시청 주변부터 다시 본다.
     if not spots and sigungu_match:
         spots, total_near = _collect_verified(mapx, mapy, "관광지", 6, big, needs)
@@ -645,6 +650,8 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
         note = f"'{region}'에서 이용할 수 있다고 확인된 장소를 아직 찾지 못했어요."
     elif len(spots) < 2:
         note = f"'{region}'은 확인된 장소가 적어요({n}곳). 확인된 곳만 보여드려요."
+    elif away:
+        note = f"{sigungu_match[1]}에서는 이용할 수 있다고 적힌 관광지를 찾지 못했어요. 가까운 다른 지역을 보여드려요."
     else:
         note = f"공공데이터에 이용할 수 있다고 적힌 시설을 기준으로 골랐어요.{' (조건: '+needs+')' if needs else ''}"
 
@@ -658,6 +665,8 @@ def _recommend(region: str, needs: str = "", date: str = "", origin: str = "") -
         "여행일_날씨": weather,
         "안내": note,
     }
+    if away and spots:
+        result["다른_지역"] = True
 
     # 코스 지역 행정구역 (시도/시군구)
     if sigungu_match:

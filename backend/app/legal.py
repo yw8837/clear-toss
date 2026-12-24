@@ -40,7 +40,7 @@ def _document_page(title: str, summary: str, sections: tuple[tuple[str, str], ..
     ul {{ margin: 0; padding-left: 22px; }}
     section {{ padding: 24px 0; border-top: 1px solid #e5e8eb; }}
     .summary {{ max-width: 620px; font-size: 17px; }}
-    .meta {{ margin-top: 16px; color: #6b7684; font-size: 14px; }}
+    .meta {{ margin-top: 16px; color: #4e5968; font-size: 14px; }}
     .notice {{ padding: 16px 18px; border-radius: 14px; background: #e8f3ff; color: #1b64da; }}
     a {{ color: #1b64da; }}
     nav {{ display: flex; gap: 16px; margin-top: 28px; }}

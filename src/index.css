@@ -46,9 +46,14 @@ button:disabled {
   cursor: not-allowed;
 }
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+input[type="date"]:focus-within {
   outline: 3px solid rgba(27, 100, 209, 0.45);
   outline-offset: 2px;
+}
+h1[tabindex="-1"]:focus,
+#trip-results:focus {
+  outline: none;
 }
 a {
   color: inherit;
@@ -78,4 +83,15 @@ a {
 }
 .my-reports small {
   color: #4e5968;
+}
+
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글 */
+.only-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -37,7 +37,7 @@ export const DETAIL_KEYWORDS: Record<DetailOption, string[]> = {
   '장애인 화장실': ['장애인 화장실', '화장실'],
   '장애인 주차': ['장애인 주차', '주차'],
   수유실: ['수유실', '수유'],
-  기저귀교환대: ['기저귀', '유아 휴게실', '유아용 의자'],
+  기저귀교환대: ['기저귀', '영유아 편의', '유아용 의자'],
   점자블록: ['점자블록', '점자'],
   '휠체어 대여': ['휠체어: 대여', '휠체어 대여'],
 };
@@ -125,6 +125,8 @@ export interface TripResult {
   장애인콜택시?: Array<{ 센터: string; 예약전화?: string; 휠체어차량?: string }>;
   수유실?: Array<{ 이름: string; 종류?: string; 아빠이용?: string; 전화?: string; 거리_m?: number }>;
   기저귀대_화장실?: Array<{ 이름: string; 기저귀대장소?: string }>;
+  /** 적은 시군구에 맞는 곳이 없어 가까운 다른 시군구를 대신 찾았다 */
+  다른_지역?: boolean;
   여행일_날씨?: { 하늘?: string; 최저기온?: string; 최고기온?: string; 강수확률?: string; 주의?: string; 안내?: string };
 }
 

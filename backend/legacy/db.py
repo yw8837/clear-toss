@@ -266,6 +266,32 @@ def region_accessibility_places(sido: str, sigungu: str, category: str, limit: i
         return []
 
 
+def region_center(sido: str, sigungu: str = "") -> tuple[str | None, str | None]:
+    """적재된 장소들의 가운데 좌표. 지도 검색이 멈춰도 지역 찾기가 되게 한다.
+
+    원본에 나라 밖 좌표가 섞여 있어 한국 범위만 쓰고, 평균 대신 가운데 값을 쓴다.
+    """
+    try:
+        conn = _connect()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                select percentile_cont(0.5) within group (order by longitude),
+                       percentile_cont(0.5) within group (order by latitude)
+                from accessibility_places
+                where split_part(address, ' ', 1) = any(%s)
+                  and (%s = '' or split_part(address, ' ', 2) = %s)
+                  and longitude between 124 and 132 and latitude between 33 and 39
+                """,
+                (regions.address_prefixes(sido), sigungu, sigungu),
+            )
+            x, y = cur.fetchone()
+        conn.close()
+        return (str(x), str(y)) if x and y else (None, None)
+    except Exception:
+        return None, None
+
+
 def find_accessibility_destination(query: str, limit: int = 10) -> list[dict[str, Any]]:
     """입력한 목적지와 이름이 같은, 혹은 매우 유사한 DB 장소를 찾는다.
 

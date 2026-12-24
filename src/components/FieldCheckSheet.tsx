@@ -5,6 +5,7 @@ import {
   MEASURE_ITEMS,
   type MeasureItem,
 } from "../lib/measurements";
+import { moveRadio } from "../lib/a11y";
 import { addMyReport } from "../lib/storage";
 import type { FieldCheckReceipt, Place, ReportProgram } from "../types";
 import PhotoPicker from "./PhotoPicker";
@@ -149,7 +150,7 @@ export default function FieldCheckSheet({
           <b>{item.label}</b>
           <span>{item.how}</span>
         </div>
-        <div className="measure-choice" role="radiogroup" aria-labelledby={id}>
+        <div className="measure-choice" role="radiogroup" aria-labelledby={id} onKeyDown={moveRadio}>
           {(
             [
               [true, "있음"],
@@ -209,7 +210,7 @@ export default function FieldCheckSheet({
               <p>
                 아래 {MEASURE_ITEMS.filter((item) => item.core).length}가지를
                 모두 확인하고, 줄자 눈금이 보이는 사진을 {reward.minPhotos}장
-                이상 올려 주세요. 갈 수 있는 곳이든 아니든 금액은 같아요. 한
+                이상 올려 주세요. 1층만 쓰는 곳은 엘리베이터를 비워도 돼요. 갈 수 있는 곳이든 아니든 금액은 같아요. 한
                 곳에 {reward.perPlace}명까지, 한 달에 {reward.perMonth}건까지
                 받을 수 있어요.
               </p>

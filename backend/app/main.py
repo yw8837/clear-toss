@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hmac
 import json
 import os
@@ -228,7 +229,7 @@ def _run_recommendation(region: str, needs: str, date: str, origin: str) -> dict
     try:
         _ensure_backend_config()
         from server import _recommend  # 기존 검증·동선 엔진을 직접 재사용
-        return attach_field_checks(_recommend(region, needs, date, origin))
+        return _recommend(region, needs, date, origin)
     except Exception as exc:  # 내부 키·외부 API 상세는 클라이언트에 노출하지 않는다.
         raise RuntimeError('recommendation engine unavailable') from exc
 
@@ -596,6 +597,9 @@ async def recommend(
                 status_code=503,
                 detail='추천 데이터를 지금 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
             ) from exc
+
+    # 실측값은 보관하지 않고 응답할 때마다 붙인다. 방금 검수한 '안 맞음'이 늦게 보이면 안 된다.
+    result = await asyncio.to_thread(attach_field_checks, copy.deepcopy(result))
 
     places = result.get('추천_관광지') or []
     has_support = bool(result.get('장애인콜택시'))

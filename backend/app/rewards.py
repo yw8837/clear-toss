@@ -11,6 +11,8 @@ from typing import Any
 from .measurements import STANDARD
 
 CORE_KEYS = tuple(item["key"] for item in STANDARD["items"] if item.get("core"))
+# 1층만 쓰는 곳에는 엘리베이터가 없어 비워 두라고 안내한다. 비웠다고 리워드를 막지 않는다.
+REWARD_KEYS = tuple(key for key in CORE_KEYS if key != "elevator")
 PER_PLACE = 2  # 한 곳에 두 사람까지
 PER_MONTH = 10  # 한 사람이 한 달에 받을 수 있는 건수
 MIN_PHOTOS = 2
@@ -39,7 +41,7 @@ def reason_not_payable(record: dict[str, Any], history: dict[str, int]) -> str:
         return "제보한 기기를 구분할 수 없어요."
     if not record.get("content_id"):
         return "장소 번호가 없는 제보예요."
-    missing = [key for key in CORE_KEYS if key not in (record["measurements"] or {})]
+    missing = [key for key in REWARD_KEYS if key not in (record["measurements"] or {})]
     if missing:
         return f"꼭 필요한 항목 {len(missing)}개가 빠졌어요."
     if record["photo_count"] < MIN_PHOTOS:

@@ -27,8 +27,9 @@ export function FitPanel({ result }: { result: FitResult }) {
   const known = result.items.filter((item) => !item.noInfo);
   const unknown = result.items.filter((item) => item.noInfo);
   return (
-    <section
+    <div
       className={`fit-panel ${result.state}`}
+      role="group"
       aria-label="내 조건과 비교"
     >
       <p className="fit-verdict">
@@ -52,7 +53,7 @@ export function FitPanel({ result }: { result: FitResult }) {
           </li>
         )}
       </ul>
-    </section>
+    </div>
   );
 }
 
